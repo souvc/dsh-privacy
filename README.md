@@ -4,7 +4,7 @@
 > 只改屏幕上的显示，不动任何真实数据；关掉开关立刻逐字恢复。
 
 ```powershell
-dsh plugin add dsh-privacy
+dsh plugin add github:souvc/dsh-privacy#v0.1.0
 ```
 
 Compatible with: dsh 0.2.x（Web GUI，已在 0.2.3-alpha.3 上验证）
@@ -35,21 +35,22 @@ Compatible with: dsh 0.2.x（Web GUI，已在 0.2.3-alpha.3 上验证）
 
 插件没有构建步骤、没有运行时依赖：`client.js` 是手写的浏览器半片，`index.js` 是空的宿主半片。
 
-### 方式一：输入包名（最简单）
+### 方式一：直接给 GitHub 地址（最简单）
 
-插件发布在 npm 上，包名就是 `dsh-privacy`：
+不用下载源码、不用 clone，`dsh plugin add` 会把仓库当 pnpm 依赖装进当前 profile：
 
-- 命令行：
+```powershell
+# 锁版本（推荐）
+dsh plugin add github:souvc/dsh-privacy#v0.1.0
 
-  ```powershell
-  dsh plugin add dsh-privacy
-  # 等价写法：
-  dsh plugin add npm:dsh-privacy
-  ```
+# 或跟随 main 最新提交
+dsh plugin add github:souvc/dsh-privacy#main
+```
 
-- 或者在 DSH 的「设置 → 插件 → 添加插件」里填 `dsh-privacy`，点「安装」。
+也可以在 DSH 的「设置 → 插件 → 添加插件」里填同样的地址。装完刷新页面（`Ctrl+R`），侧栏底部就有「项目名遮挡」。
 
-装完刷新页面（`Ctrl+R`），侧栏底部就有「项目名遮挡」。`dsh plugin add` 会转发给 profile 目录里的 `pnpm add`；要换版本就先 `dsh plugin remove dsh-privacy` 再装。
+> 换版本时先 `dsh plugin remove dsh-privacy` 再装。
+> 暂未发布到 npm；发布后可以直接 `dsh plugin add dsh-privacy`。
 
 ### 方式二：克隆仓库后从本地目录安装
 
@@ -127,6 +128,10 @@ npm test        # node --test，当前 15 个用例
 ## 卸载
 
 ```powershell
+# GitHub 方式装的就用 CLI 移除
+dsh plugin remove dsh-privacy
+
+# 或者在 DSH 里让 Agent 执行
 plugin_manager remove_bundle target="dsh-privacy"
 ```
 
