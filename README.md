@@ -75,6 +75,8 @@ dsh plugin add github:souvc/dsh-privacy#v0.2.1
 dsh plugin add github:souvc/dsh-privacy#main
 ```
 
+不带 `#` 的写法（`github:souvc/dsh-privacy`）等价于 `#main`：pnpm 拉的是**默认分支的最新提交**，不是「最新的 tag」，然后把那个 commit 钉进 `pnpm-lock.yaml`。所以想稳定复现就写 tag，想尝鲜就不写或写 `#main`；只有再次执行 `add` 才会重新解析到更新的提交。
+
 也可以在 DSH 的「设置 → 插件 → 添加插件」里填同样的地址。装完刷新页面（`Ctrl+R`），侧栏底部就有「项目名遮挡」。
 
 > 暂未发布到 npm；发布后可以直接 `dsh plugin add dsh-privacy`。换版本见下面的[升级](#升级)。
