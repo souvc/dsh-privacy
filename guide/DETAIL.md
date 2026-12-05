@@ -31,7 +31,7 @@ Switchable from the panel at any time, with a live preview underneath; both swit
 
 ## Quick start
 
-1. Install: `dsh plugin add github:souvc/dsh-privacy#v0.2.1`
+1. Install: `dsh plugin add github:souvc/dsh-privacy#v0.2.2`
 2. Refresh the page (`Ctrl+R`).
 3. "Project name masking" appears at the sidebar foot, above Settings. Open the panel.
 4. Screenshotting the sidebar? Keep "Workspace names" on. Screenshotting the plugin list? Turn on "Plugin page names" too.
@@ -46,7 +46,7 @@ The "Update" tab on the plugin page reads the latest GitHub tag and compares it 
 Manual updates work too — installing again is the update, no need to remove the old copy first:
 
 ```powershell
-dsh plugin add github:souvc/dsh-privacy#v0.2.1
+dsh plugin add github:souvc/dsh-privacy#v0.2.2
 ```
 
 Use `dsh plugin add github:souvc/dsh-privacy#main` to follow the latest commit. DSH's built-in update button only serves official and npm-registry plugins; a Git-installed third-party plugin updates through this tab or the command above.

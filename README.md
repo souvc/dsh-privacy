@@ -1,10 +1,12 @@
 # dsh-privacy
 
+[![test](https://github.com/souvc/dsh-privacy/actions/workflows/test.yml/badge.svg)](https://github.com/souvc/dsh-privacy/actions/workflows/test.yml) [![license](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 > DeepSeek Harness（DSH）的「项目名遮挡」插件：截图前把侧栏里的工作区项目名、路径，以及插件页上的插件名显示成 `*`。
 > 两块互相独立：可以只遮工作区，也可以只遮插件页。只改屏幕上的显示，不动任何真实数据；关掉开关立刻逐字恢复。
 
 ```powershell
-dsh plugin add github:souvc/dsh-privacy#v0.2.1
+dsh plugin add github:souvc/dsh-privacy#v0.2.2
 ```
 
 Compatible with: dsh 0.2.x（Web GUI，已在 0.2.3-alpha.3 上验证）
@@ -61,7 +63,7 @@ Compatible with: dsh 0.2.x（Web GUI，已在 0.2.3-alpha.3 上验证）
 
 ## 安装
 
-插件没有构建步骤、没有运行时依赖：`client.js` 是手写的浏览器半片，`index.js` 是空的宿主半片。
+插件没有构建步骤、没有运行时依赖：`client.js` 是手写的浏览器半片；`index.js` 只提供「更新」页签用的两个只读版本接口（当前版本 + GitHub 最新 tag，带缓存）。
 
 ### 方式一：直接给 GitHub 地址（最简单）
 
@@ -69,7 +71,7 @@ Compatible with: dsh 0.2.x（Web GUI，已在 0.2.3-alpha.3 上验证）
 
 ```powershell
 # 锁版本（推荐）
-dsh plugin add github:souvc/dsh-privacy#v0.2.1
+dsh plugin add github:souvc/dsh-privacy#v0.2.2
 
 # 或跟随 main 最新提交
 dsh plugin add github:souvc/dsh-privacy#main
@@ -116,7 +118,7 @@ plugin_manager install_bundle target="D:/work/dsh-privacy"
 
 ```powershell
 # 升到指定版本
-dsh plugin add github:souvc/dsh-privacy#v0.2.1
+dsh plugin add github:souvc/dsh-privacy#v0.2.2
 
 # 或跟随 main 最新提交
 dsh plugin add github:souvc/dsh-privacy#main

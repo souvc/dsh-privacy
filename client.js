@@ -23,7 +23,7 @@ window.__ModuleLoader__.load({
      * 本文件的版本号，和 package.json 的 version 保持一致（`npm test` 会校验）。
      * 用途：宿主半片还没加载起来时，「更新」页签至少能显示当前版本。
      */
-    const PLUGIN_VERSION = '0.2.1'
+    const PLUGIN_VERSION = '0.2.2'
 
     /**
      * 默认：工作区项目名默认全遮（装好后截图即可用），插件页默认不遮。
@@ -277,7 +277,10 @@ window.__ModuleLoader__.load({
       const written = new WeakMap()
       const touched = new Set()
 
-      let patterns = []
+      /** 所有要替换的文本合成一条正则：一个文本节点只扫一遍，比逐个 replace 快得多。 */
+      let pattern = null
+      /** 上次重算时的影响因子（设置 + 工作区列表），没变就跳过整棵树的遍历。 */
+      let signature = null
       let running = false
       let observer = null
       let frame = 0
@@ -300,10 +303,19 @@ window.__ModuleLoader__.load({
         return rows.filter(row => workspaces.ids.includes(row.workspaceId))
       }
 
+      /** 影响遮挡结果的输入：任何一项变了都要重算，否则直接跳过。 */
+      function currentSignature() {
+        const rows = readRows()
+        const settings = store.getSnapshot()
+        const parts = [settings.mode, settings.stars, settings.keep, settings.workspaces.enabled, settings.workspaces.all, settings.workspaces.ids.join(','), settings.plugins.enabled]
+        for (const row of rows) parts.push(row.workspaceId, row.title, row.path)
+        return parts.join('\u0000')
+      }
+
       function rebuildPatterns() {
         const settings = store.getSnapshot()
         if (!settings.workspaces.enabled) {
-          patterns = []
+          pattern = null
           return
         }
         const texts = new Set()
@@ -313,16 +325,16 @@ window.__ModuleLoader__.load({
           }
         }
         // 长的先替换，避免 「a」先吃掉 「project-a」 的一部分。
-        patterns = [...texts]
+        const list = [...texts]
           .sort((left, right) => right.length - left.length)
-          .map(text => new RegExp(escapeRegExp(text), 'gi'))
+          .map(text => escapeRegExp(text))
+        pattern = list.length === 0 ? null : new RegExp(list.join('|'), 'gi')
       }
 
       function applyPatterns(base) {
+        if (pattern === null) return base
         const settings = store.getSnapshot()
-        let next = base
-        for (const pattern of patterns) next = next.replace(pattern, matched => maskText(matched, settings))
-        return next
+        return base.replace(pattern, matched => maskText(matched, settings))
       }
 
       function isSkipped(node) {
@@ -371,6 +383,8 @@ window.__ModuleLoader__.load({
         // 文本被 React 重新写回原文时，以新文本作为新的「原文」。
         const base = original !== undefined && current === written.get(node) ? original : current
         const settings = store.getSnapshot()
+        // 两个开关都关、这段文本也没被我们改过：直接放过，省掉 closest/regex 的开销。
+        if (!settings.workspaces.enabled && !settings.plugins.enabled && original === undefined) return false
         // 插件页的名字区、侧栏的插件面板行整段打码，其余位置按工作区名字做替换。
         const next = settings.plugins.enabled && (isPluginScoped(node) || isPluginSidebarRow(node))
           ? maskText(base, settings)
@@ -476,6 +490,7 @@ window.__ModuleLoader__.load({
           const body = doc.body
           if (body === null) return
           running = true
+          signature = currentSignature()
           rebuildPatterns()
           maskTree(body)
           observer = new window.MutationObserver(records => onMutations(records))
@@ -506,10 +521,12 @@ window.__ModuleLoader__.load({
         },
         /** 设置或工作区列表变化后重算，并把已经显示出来的文本就地修正。 */
         refresh() {
+          const next = currentSignature()
+          if (next === signature) return
+          signature = next
           rebuildPatterns()
           if (!running) return
           maskTree(doc.body)
-          scheduleFlush()
         },
       }
     }
@@ -1039,9 +1056,6 @@ window.__ModuleLoader__.load({
           ),
         ),
         state.phase === 'loading' ? h('p', { className: 'dsp-upd-note' }, '正在查 GitHub 上的最新版本…') : null,
-        state.phase === 'error'
-          ? h('p', { className: 'dsp-upd-state', 'data-tone': 'error' }, `检查失败：${state.message}`)
-          : null,
         state.phase === 'done'
           ? h(
               'div',

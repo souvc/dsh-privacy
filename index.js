@@ -68,14 +68,22 @@ function compareVersions(left, right) {
 }
 
 export function apply(ctx) {
+  /** 本包版本只读一次：package.json 在进程生命周期里不会变。 */
+  let versionCache = null
+
   /** 本包版本，每次安装后由 package.json 决定。 */
   async function currentVersion() {
+    if (versionCache !== null) return versionCache
     const raw = await readFile(new URL('./package.json', import.meta.url), 'utf8')
     const version = JSON.parse(raw).version
-    return typeof version === 'string' && version !== '' ? version : '0.0.0'
+    versionCache = typeof version === 'string' && version !== '' ? version : '0.0.0'
+    return versionCache
   }
 
   let cache = null
+  /** 上一次失败也缓存一会儿，避免连续点击把 GitHub 的额度打光。 */
+  let failure = null
+  const FAILURE_MS = 30_000
 
   /** 版本号最大的那个 tag，查不到就用 GitHub 的默认分支名兜底。 */
   async function latestVersion() {
@@ -106,10 +114,14 @@ export function apply(ctx) {
   async function checkUpdate() {
     const version = await currentVersion()
     try {
+      if (failure !== null && Date.now() - failure.at < FAILURE_MS) throw new Error(failure.message)
       const latest = await latestVersion()
+      failure = null
       return { version, latest, url: RELEASES_URL, error: null }
     } catch (error) {
-      return { version, latest: null, url: RELEASES_URL, error: String(error?.message ?? error) }
+      const message = String(error?.message ?? error)
+      failure = { at: Date.now(), message }
+      return { version, latest: null, url: RELEASES_URL, error: message }
     }
   }
 

@@ -1,7 +1,7 @@
 {
   "name": "dsh-privacy",
-  "version": "0.2.1",
-  "description": "项目名遮挡：把工作区项目名在界面里显示成 *，方便截图；只改显示，不动真实数据。",
+  "version": "0.2.2",
+  "description": "项目名遮挡：截图前把侧栏的工作区名、路径和插件页的插件名显示成 *，只改显示，不动数据。",
   "author": "souvc <291117974@qq.com>",
   "repository": {
     "type": "git",
