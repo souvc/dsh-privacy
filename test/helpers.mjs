@@ -40,6 +40,10 @@ export const HTML = `<!doctype html><html><body>
     </li>
     <li data-plugin-item="official-1"><span class="plugin-item-title">官方插件</span></li>
   </ul>
+  <nav aria-label="面板">
+    <button aria-label="插件"><span class="nav-label">插件</span></button>
+    <button aria-label="数据库巡检"><span class="nav-label">数据库巡检</span></button>
+  </nav>
 </body></html>`
 
 export function createWorkspaceService() {

@@ -250,3 +250,20 @@ test('旧版平铺设置会迁移到工作区开关', async () => {
     dom.window.close()
   }
 })
+
+test('侧栏导航里的插件面板行跟着「插件页插件名」一起打码', async () => {
+  const { dom, window, face } = loadPlugin()
+  try {
+    await flush(window)
+    const rows = () => [...window.document.querySelectorAll('nav[aria-label] button[aria-label]')]
+      .map(node => node.textContent)
+    assert.deepEqual(rows(), ['插件', '数据库巡检'], '默认不动侧栏导航')
+
+    setPlugins(face, { enabled: true })
+    await flush(window)
+
+    assert.deepEqual(rows(), ['插件', '******'], '内置面板放行，插件面板打码')
+  } finally {
+    dom.window.close()
+  }
+})

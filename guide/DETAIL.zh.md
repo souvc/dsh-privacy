@@ -29,7 +29,7 @@
 
 ## 快速上手
 
-1. 安装：`dsh plugin add github:souvc/dsh-privacy#v0.2.0`
+1. 安装：`dsh plugin add github:souvc/dsh/privacy#v0.2.1`
 2. 刷新页面（`Ctrl+R`）。
 3. 侧栏底部、设置按钮上方出现「项目名遮挡」，点开面板。
 4. 要截侧栏就确认「工作区项目名」开着；要截插件列表就再打开「插件页插件名」。
@@ -44,7 +44,7 @@
 也可以手动升级——再装一次就是升级，不用先卸载：
 
 ```powershell
-dsh plugin add github:souvc/dsh-privacy#v0.2.0
+dsh plugin add github:souvc/dsh/privacy#v0.2.1
 ```
 
 `dsh plugin add github:souvc/dsh-privacy#main` 会跟随最新提交。DSH 内置的更新按钮只服务官方目录和 npm registry 安装的插件，Git 安装的第三方插件靠这个「更新」标签或命令行。
@@ -61,6 +61,7 @@ dsh plugin add github:souvc/dsh-privacy#v0.2.0
 - 工作区名字与路径是全局替换：正文、会话标题里出现的同名文字也会变成星号——截图里本来也不该露。
 - 少于 3 个字符的名字不遮挡，避免误伤满屏无关文字。
 - 插件页没有公开的名字数据接口，只能按内置插件页的 `data-plugin-*` 结构遮挡，所以这一块是「整行打码」的粗粒度方案。
+- 侧栏导航里由插件注册的面板行（数据库巡检、OSS 雷达这类）跟「插件页插件名」一起遮；内置的会话/搜索/插件/日程靠中英文案白名单放行，界面换成其他语言时白名单不命中，会多遮几行，属于宁多勿漏。
 - 输入框、`contenteditable`、插件自己的面板不处理。
 
 ## 卸载

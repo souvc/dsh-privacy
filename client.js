@@ -20,6 +20,12 @@ window.__ModuleLoader__.load({
     const COOKIE_KEY = 'dsh_privacy'
 
     /**
+     * 本文件的版本号，和 package.json 的 version 保持一致（`npm test` 会校验）。
+     * 用途：宿主半片还没加载起来时，「更新」页签至少能显示当前版本。
+     */
+    const PLUGIN_VERSION = '0.2.1'
+
+    /**
      * 默认：工作区项目名默认全遮（装好后截图即可用），插件页默认不遮。
      * 遮挡样式（跟随长度/固定长度/保留前缀）两块共用一份。
      */
@@ -57,6 +63,21 @@ window.__ModuleLoader__.load({
      */
     const PLUGIN_SCOPE_SELECTOR =
       '[data-plugin-row], [data-plugin-package], [data-plugin-detail] h3, [data-plugin-detail] code[data-plugin-name]'
+
+    /**
+     * 侧栏导航里的面板行（`<nav aria-label=…>` → `<button aria-label=…>`）。这些行里既有内置面板，
+     * 也有第三方插件注册的面板，DOM 上没有属性区分二者，只能按名字白名单放行内置的几个。
+     */
+    const SIDEBAR_ROW_SELECTOR = 'nav[aria-label] button[aria-label]'
+
+    /**
+     * 内置面板的名字（中英两套文案）。命中的行保持原样，其余行在「插件页插件名」打开时打码；
+     * 应用切到别的语言时白名单不命中，宁可多遮也不漏。
+     */
+    const CORE_SIDEBAR_LABELS = new Set([
+      '会话', '搜索', '插件', '日程', '更多', '新建会话',
+      'Sessions', 'Search', 'Plugins', 'Schedules', 'More', 'New session',
+    ])
 
     const EMPTY_WORKSPACES = Object.freeze({
       items: [],
@@ -326,6 +347,21 @@ window.__ModuleLoader__.load({
         return isDetailDescription(parent)
       }
 
+      /** 侧栏面板行的名字；不在面板行里时返回 null。 */
+      function sidebarRowLabel(node) {
+        const parent = node.parentElement
+        if (parent === null) return null
+        const button = parent.closest(SIDEBAR_ROW_SELECTOR)
+        return button === null ? null : button.getAttribute('aria-label')
+      }
+
+      /** 侧栏面板行要不要打码：内置面板白名单放行，其余当成插件面板。 */
+      function isPluginSidebarRow(node) {
+        const label = sidebarRowLabel(node)
+        if (label === null) return false
+        return !CORE_SIDEBAR_LABELS.has(label)
+      }
+
       function maskNode(node) {
         const current = node.nodeValue
         if (current === null || current === '') return false
@@ -335,8 +371,8 @@ window.__ModuleLoader__.load({
         // 文本被 React 重新写回原文时，以新文本作为新的「原文」。
         const base = original !== undefined && current === written.get(node) ? original : current
         const settings = store.getSnapshot()
-        // 插件页的名字区整段打码，其余位置按工作区名字做替换。
-        const next = settings.plugins.enabled && isPluginScoped(node)
+        // 插件页的名字区、侧栏的插件面板行整段打码，其余位置按工作区名字做替换。
+        const next = settings.plugins.enabled && (isPluginScoped(node) || isPluginSidebarRow(node))
           ? maskText(base, settings)
           : applyPatterns(base)
 
@@ -964,7 +1000,12 @@ window.__ModuleLoader__.load({
               error: typeof body.error === 'string' ? body.error : null,
             })
           })
-          .catch(error => setState({ phase: 'error', message: error?.message ?? String(error) }))
+          .catch(error => setState({
+            phase: 'done',
+            version: PLUGIN_VERSION,
+            latest: null,
+            error: `${error?.message ?? String(error)}（宿主接口还没起来，可能刚装完还没重启 DSH）`,
+          }))
       }
 
       useEffect(() => {

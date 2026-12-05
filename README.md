@@ -4,7 +4,7 @@
 > 两块互相独立：可以只遮工作区，也可以只遮插件页。只改屏幕上的显示，不动任何真实数据；关掉开关立刻逐字恢复。
 
 ```powershell
-dsh plugin add github:souvc/dsh-privacy#v0.2.0
+dsh plugin add github:souvc/dsh/privacy#v0.2.1
 ```
 
 Compatible with: dsh 0.2.x（Web GUI，已在 0.2.3-alpha.3 上验证）
@@ -26,6 +26,7 @@ Compatible with: dsh 0.2.x（Web GUI，已在 0.2.3-alpha.3 上验证）
   | 保留前缀 | `alpha*******` | 保留前 1–12 个字符，能看出 `dsh-`、`open-` 这类前缀 |
 
 - **两块开关，互不影响**：`工作区项目名` 管侧栏，`插件页插件名` 管扩展页；只截侧栏就不必动插件页，只截插件列表也不会牵连工作区。
+- **侧栏面板一起遮**：打开 `插件页插件名` 后，左侧导航里由插件注册的面板行（例如「数据库巡检」「OSS 雷达」）也会一起变成星号；内置的会话/搜索/插件/日程行保持原样。
 - **选择范围**：工作区可以遮挡全部项目，或只遮挡勾选的几个；面板里显示真名，方便挑。
 - **实时预览**：面板底部按当前方式给出示例效果，不用来回切截图验证。
 - **设置持久化**：cookie + localStorage 双写。桌面端每次启动端口会变，只靠 localStorage 可能被重置，cookie 按主机名保留更稳；兜底默认「全部遮挡」，重置了也不会漏。
@@ -43,7 +44,7 @@ Compatible with: dsh 0.2.x（Web GUI，已在 0.2.3-alpha.3 上验证）
 
 ```powershell
 # 锁版本（推荐）
-dsh plugin add github:souvc/dsh-privacy#v0.2.0
+dsh plugin add github:souvc/dsh/privacy#v0.2.1
 
 # 或跟随 main 最新提交
 dsh plugin add github:souvc/dsh-privacy#main
@@ -88,7 +89,7 @@ plugin_manager install_bundle target="D:/work/dsh-privacy"
 
 ```powershell
 # 升到指定版本
-dsh plugin add github:souvc/dsh-privacy#v0.2.0
+dsh plugin add github:souvc/dsh/privacy#v0.2.1
 
 # 或跟随 main 最新提交
 dsh plugin add github:souvc/dsh-privacy#main
@@ -131,6 +132,7 @@ dsh plugin add github:souvc/dsh-privacy#main
 - 路径同时按 `\` 和 `/` 两种写法匹配，Windows 与 POSIX 都能覆盖。
 - 只处理已经渲染进 DOM 的文字；新出现的节点由 `MutationObserver` 在下一帧补遮。
 - 插件页的遮挡是**按行整体打码**：插件名、简介、版本号都会变成星号，开关和按钮仍可点。这是有意取舍——插件名没有公开的数据接口，只能按内置插件页给出的 `data-plugin-*` 结构遮，宁可多遮一点也不漏。
+- 侧栏面板行的「内置」判定靠中英文案白名单（会话/搜索/插件/日程/更多）：界面切成其他语言时白名单不命中，插件面板之外的导航行也会被遮住，属于有意的「宁多勿漏」。
 - 「更新」页签要联网访问 `api.github.com`（由宿主半片代查，60 秒缓存）；离线或 GitHub 限流时只会显示「查询失败」，不影响遮挡功能。
 
 ## 开发
@@ -156,7 +158,7 @@ dsh-privacy/
 
 ```powershell
 npm install     # 仅测试用：jsdom / react / react-dom
-npm test        # node --test，当前 32 个用例
+npm test        # node --test，当前 34 个用例
 ```
 
 改完 `client.js` 后刷新页面即可生效（没有运行 `pnpm run dev:web` 时不会热更新）。

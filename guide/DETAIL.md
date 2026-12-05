@@ -29,7 +29,7 @@ Switchable from the panel at any time, with a live preview underneath; both swit
 
 ## Quick start
 
-1. Install: `dsh plugin add github:souvc/dsh-privacy#v0.2.0`
+1. Install: `dsh plugin add github:souvc/dsh/privacy#v0.2.1`
 2. Refresh the page (`Ctrl+R`).
 3. "Project name masking" appears at the sidebar foot, above Settings. Open the panel.
 4. Screenshotting the sidebar? Keep "Workspace names" on. Screenshotting the plugin list? Turn on "Plugin page names" too.
@@ -44,7 +44,7 @@ The "Update" tab on the plugin page reads the latest GitHub tag and compares it 
 Manual updates work too — installing again is the update, no need to remove the old copy first:
 
 ```powershell
-dsh plugin add github:souvc/dsh-privacy#v0.2.0
+dsh plugin add github:souvc/dsh/privacy#v0.2.1
 ```
 
 Use `dsh plugin add github:souvc/dsh-privacy#main` to follow the latest commit. DSH's built-in update button only serves official and npm-registry plugins; a Git-installed third-party plugin updates through this tab or the command above.
@@ -61,6 +61,7 @@ Settings live in the `dsh_privacy` cookie and in localStorage, so they usually s
 - Workspace names and paths are replaced globally: the same text in prose or session titles is masked too — which is what you want in a screenshot.
 - Names shorter than 3 characters are skipped to avoid mangling unrelated words.
 - The plugin page exposes no public name API, so that half hooks the built-in `data-plugin-*` structure and masks whole rows; it is deliberately coarse.
+- Sidebar rows registered by plugins (such as a database inspector or an uptime radar) are masked together with the extensions switch; the built-in Sessions/Search/Plugins/Schedules rows are allowed through by a Chinese/English label allowlist, so another UI language masks a few extra rows — safe by default.
 - Inputs, `contenteditable`, and the plugin's own panel are left alone.
 
 ## Uninstall

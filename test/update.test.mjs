@@ -3,6 +3,7 @@
  */
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import React from 'react'
 import { loadPlugin, flush, findRegistration } from './helpers.mjs'
 
@@ -99,11 +100,15 @@ test('GitHub 查询失败时提示原因，不误报可更新', async () => {
   container.remove()
 })
 
-test('宿主接口不可用时显示检查失败', async () => {
+test('宿主接口不可用时退回内置版本号，并说明原因', async () => {
   window.fetch = () => Promise.reject(new Error('Failed to fetch'))
   const { container } = await mount({ install: () => assert.fail('不该调用安装') })
 
-  assert.match(container.textContent, /检查失败：Failed to fetch/)
+  assert.match(container.textContent, /当前版本/)
+  assert.match(container.textContent, /v\d+\.\d+\.\d+/)
+  assert.match(container.textContent, /查询 GitHub 失败：Failed to fetch/)
+  assert.match(container.textContent, /没查到/)
+  assert.equal([...container.querySelectorAll('button')].some(node => node.textContent.startsWith('更新到')), false)
   container.remove()
 })
 
@@ -111,4 +116,14 @@ test('页签注册在 plugins.tab，标签叫「更新」', () => {
   assert.equal(registration.options.name, 'plugins.tab')
   assert.equal(registration.options.label, '更新')
   assert.equal(face.store.getSnapshot().workspaces.enabled, true, '页签不影响侧栏设置')
+})
+
+test('client.js 内置版本号和 package.json 一致', () => {
+  const root = new URL('..', import.meta.url)
+  const pkg = JSON.parse(readFileSync(new URL('package.json', root), 'utf8'))
+  const client = readFileSync(new URL('client.js', root), 'utf8')
+  const match = /const PLUGIN_VERSION = '([^']+)'/.exec(client)
+
+  assert.ok(match, 'client.js 里应该有 PLUGIN_VERSION 常量')
+  assert.equal(match[1], pkg.version, '改版本号时两处要一起改')
 })

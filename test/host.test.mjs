@@ -5,7 +5,11 @@
  */
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { apply } from '../index.js'
+
+/** 本地版本，直接读 package.json，改版本号时不用再改测试。 */
+const VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version
 
 /** 造一个够用的 cordis 上下文，并把注册下来的路由拿出来。 */
 function createHost() {
@@ -75,8 +79,8 @@ test('按 tag 里的最大版本号报告最新版本（数字比较，不是字
   const { status, body } = await call(route, '/dsh-privacy/check')
 
   assert.equal(status, 200)
-  assert.equal(body.version, '0.2.0', '本地版本来自 package.json')
-  assert.equal(body.latest, '0.10.0', '0.10.0 比 0.2.0 新')
+  assert.equal(body.version, VERSION, '本地版本来自 package.json')
+  assert.equal(body.latest, '0.10.0', '0.10.0 比 0.2.x 新')
   assert.equal(body.error, null)
   assert.match(body.url, /github\.com\/souvc\/dsh-privacy/)
   assert.equal(calls.length, 1)
@@ -90,7 +94,7 @@ test('GitHub 出错时保留当前版本，只回报错误', async () => {
   const { status, body } = await call(route, '/dsh-privacy/check')
 
   assert.equal(status, 200)
-  assert.equal(body.version, '0.2.0')
+  assert.equal(body.version, VERSION)
   assert.equal(body.latest, null)
   assert.match(body.error, /403/)
 })
@@ -120,7 +124,7 @@ test('/version 只回本地版本，不碰外网', async () => {
   const { status, body } = await call(route, '/dsh-privacy/version')
 
   assert.equal(status, 200)
-  assert.deepEqual(body, { version: '0.2.0' })
+  assert.deepEqual(body, { version: VERSION })
   assert.equal(calls.length, 0)
 })
 
