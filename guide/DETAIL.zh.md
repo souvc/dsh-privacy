@@ -66,6 +66,10 @@ dsh plugin add github:souvc/dsh-privacy#v0.2.2
 - 侧栏导航里由插件注册的面板行（数据库巡检、OSS 雷达这类）跟「插件页插件名」一起遮；内置的会话/搜索/插件/日程靠中英文案白名单放行，界面换成其他语言时白名单不命中，会多遮几行，属于宁多勿漏。
 - 输入框、`contenteditable`、插件自己的面板不处理。
 
+## 反馈与联系
+
+有需求或碰到问题，扫码加微信（备注「dsh-privacy」更容易通过），二维码在 [README](https://github.com/souvc/dsh-privacy#反馈与联系) 里；插件面板底部「反馈与联系」也能直接点出来。不急的话去 [Issues](https://github.com/souvc/dsh-privacy/issues) 留言更好，别人也搜得到。
+
 ## 卸载
 
 ```powershell

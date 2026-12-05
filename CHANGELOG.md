@@ -2,6 +2,18 @@
 
 版本号跟 Git tag 一一对应，`dsh plugin add github:souvc/dsh-privacy#vX.Y.Z` 装的就是这里的一节。
 
+## 0.3.0
+
+### 新增
+
+- 联系二维码：README 里直接展示（`assets/contact-qr.png`），插件面板底部也加了「反馈与联系」入口，点「显示微信二维码」才加载图片，平时不占地方。
+- 宿主半片新增 `GET /dsh-privacy/contact-qr.png`：图片随包发布，由本机服务发出，浏览器半片不用去外网抓图，也顺手带上一小时缓存。
+- 设置面板里二维码下的 GitHub Issues 链接，着急之外的问题可以留档。
+
+### 维护
+
+- 用例 34 → 36：补了宿主二维码接口（状态码、`content-type`、PNG 魔数）与面板反馈入口（默认不加载、点了才出现）。
+
 ## 0.2.2
 
 ### 改进

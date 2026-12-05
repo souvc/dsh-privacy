@@ -23,7 +23,12 @@ window.__ModuleLoader__.load({
      * 本文件的版本号，和 package.json 的 version 保持一致（`npm test` 会校验）。
      * 用途：宿主半片还没加载起来时，「更新」页签至少能显示当前版本。
      */
-    const PLUGIN_VERSION = '0.2.2'
+    const PLUGIN_VERSION = '0.3.0'
+
+    /** 发布仓库：更新页签按 tag 重装，面板里的反馈入口也指这里。 */
+    const GITHUB_REPO = 'souvc/dsh-privacy'
+    /** 宿主半片挂在 Web 服务的这个前缀下，见 index.js。 */
+    const HOST_BASE = `${typeof location === 'undefined' ? '' : location.origin}/dsh-privacy/`
 
     /**
      * 默认：工作区项目名默认全遮（装好后截图即可用），插件页默认不遮。
@@ -585,6 +590,13 @@ window.__ModuleLoader__.load({
       .dsp-item-path { overflow: hidden; color: var(--dsw-alias-label-tertiary, var(--dsw-alias-label-secondary)); font-family: var(--dsh-font-mono, monospace); font-size: 11px; line-height: 16px; white-space: nowrap; text-overflow: ellipsis; }
       .dsp-empty { margin: 12px 0; color: var(--dsw-alias-label-tertiary, var(--dsw-alias-label-secondary)); font-size: 12px; line-height: 18px; }
       .dsp-foot { flex: none; padding: 8px 12px 10px; border-top: 1px solid var(--dsw-alias-border-l4); color: var(--dsw-alias-label-caption, var(--dsw-alias-label-tertiary)); font-size: 11px; line-height: 16px; }
+      .dsp-contact { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin: 10px 0 2px; padding-top: 8px; border-top: 1px solid var(--dsw-alias-border-l4); }
+      .dsp-contact .dsp-list-head { padding: 0; }
+      .dsp-qr { width: 168px; height: 168px; border-radius: 8px; background: #fff; object-fit: contain; }
+      .dsp-qr-toggle { padding: 3px 10px; border: 1px solid var(--dsw-alias-border-l1); border-radius: 8px; background: var(--dsw-alias-bg-layer-1, transparent); color: var(--dsw-alias-brand-primary, inherit); font-family: inherit; font-size: 12px; line-height: 18px; cursor: pointer; }
+      .dsp-qr-toggle:hover { border-color: var(--dsw-alias-brand-primary, var(--dsw-alias-border-l2)); }
+      .dsp-contact-link { color: var(--dsw-alias-label-tertiary, var(--dsw-alias-label-secondary)); font-size: 12px; line-height: 18px; text-decoration: none; }
+      .dsp-contact-link:hover { color: var(--dsw-alias-brand-primary, inherit); text-decoration: underline; }
       .dsp-upd { display: flex; flex-direction: column; gap: 10px; max-width: 560px; padding: 8px 2px 12px; }
       .dsp-upd-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
       .dsp-upd-title { font-size: 14px; font-weight: 500; line-height: 20px; color: var(--dsw-alias-label-primary); }
@@ -726,6 +738,7 @@ window.__ModuleLoader__.load({
       const rows = Array.isArray(snapshot.items) ? snapshot.items : []
 
       const [open, setOpen] = useState(false)
+      const [showQr, setShowQr] = useState(false)
       const [anchor, setAnchor] = useState(null)
       const rootRef = useRef(null)
       const viewport = useViewport()
@@ -954,6 +967,34 @@ window.__ModuleLoader__.load({
                           ),
                         ),
                       ),
+                  h(
+                    'div',
+                    { className: 'dsp-contact' },
+                    h('div', { className: 'dsp-list-head' }, h('span', null, '反馈与联系')),
+                    showQr
+                      ? h('img', {
+                          className: 'dsp-qr',
+                          src: `${HOST_BASE}contact-qr.png`,
+                          alt: '微信二维码：扫码加作者好友',
+                          width: 168,
+                          height: 168,
+                        })
+                      : h(
+                          'button',
+                          { type: 'button', className: 'dsp-qr-toggle', onClick: () => setShowQr(true) },
+                          '显示微信二维码',
+                        ),
+                    h(
+                      'a',
+                      {
+                        className: 'dsp-contact-link',
+                        href: `https://github.com/${GITHUB_REPO}/issues`,
+                        target: '_blank',
+                        rel: 'noreferrer',
+                      },
+                      '有问题也可以在 GitHub 提 Issue',
+                    ),
+                  ),
                 ),
                 h('div', { className: 'dsp-foot' }, '只影响界面显示与截图，不改动任何名字；关掉对应开关立即恢复原文。'),
               )
@@ -964,10 +1005,8 @@ window.__ModuleLoader__.load({
 
     // -------------------------------------------------------------- 更新页签
 
-    /** 发布仓库：更新时按 tag 重装。 */
-    const GITHUB_REPO = 'souvc/dsh-privacy'
     /** 宿主半片挂的只读接口，见 index.js。 */
-    const UPDATE_ENDPOINT = `${typeof location === 'undefined' ? '' : location.origin}/dsh-privacy/`
+    const UPDATE_ENDPOINT = HOST_BASE
 
     /**
      * 比较两个版本号。

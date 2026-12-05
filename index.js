@@ -4,6 +4,7 @@
  * 只做一件事：给浏览器半片的「更新」页签提供两个只读接口——
  *   当前安装的版本（读本包 package.json）
  *   GitHub 上最新的 tag（查仓库 tags，带 60 秒缓存）
+ * 顺带把仓库里的联系二维码发出去，免得浏览器半片去外网抓图。
  * 不注册工具、不改任何配置；接口失败也只是让页签显示「检查失败」，不影响其它功能。
  */
 
@@ -26,6 +27,20 @@ const RELEASES_URL = `https://github.com/${REPO}/tags`
 const CACHE_MS = 60_000
 /** 单次外网请求超时。 */
 const TIMEOUT_MS = 8_000
+/** 联系用的二维码，随包发布。 */
+const CONTACT_QR = new URL('./assets/contact-qr.png', import.meta.url)
+
+/** 二维码字节，首次请求读盘，之后常驻内存。 */
+let contactQr = null
+
+/**
+ * 读联系二维码。
+ * @returns {Promise<Buffer>} PNG 字节
+ */
+async function readContactQr() {
+  if (contactQr === null) contactQr = await readFile(CONTACT_QR)
+  return contactQr
+}
 
 /**
  * 发 JSON。
@@ -142,6 +157,15 @@ export function apply(ctx) {
 
           if (route === '/version') {
             sendJson(response, 200, { version: await currentVersion() })
+            return
+          }
+
+          if (route === '/contact-qr.png') {
+            const bytes = await readContactQr()
+            response.statusCode = 200
+            response.setHeader('content-type', 'image/png')
+            response.setHeader('cache-control', 'public, max-age=3600')
+            response.end(bytes)
             return
           }
 

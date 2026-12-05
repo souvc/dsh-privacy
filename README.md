@@ -6,7 +6,7 @@
 > 两块互相独立：可以只遮工作区，也可以只遮插件页。只改屏幕上的显示，不动任何真实数据；关掉开关立刻逐字恢复。
 
 ```powershell
-dsh plugin add github:souvc/dsh-privacy#v0.2.2
+dsh plugin add github:souvc/dsh-privacy#v0.3.0
 ```
 
 Compatible with: dsh 0.2.x（Web GUI，已在 0.2.3-alpha.3 上验证）
@@ -60,10 +60,11 @@ Compatible with: dsh 0.2.x（Web GUI，已在 0.2.3-alpha.3 上验证）
 - **零侵入**：只替换文本节点，跳过输入框、`contenteditable`、脚本样式和插件自己的面板；卸载插件或关掉开关时按记录逐字还原。
 - **跟侧栏一起适配**：宽侧栏显示「图标 + 文字 + 计数」，窄侧栏（56px 栏）收成圆形图标。
 - **更新页签**：插件页多一个「更新」标签，自动读 GitHub 上的最新 tag 并和本地版本比，需要时一键调起 DSH 的安装流程升级——不用再回命令行敲 tag。
+- **反馈入口**：面板底部有「反馈与联系」，点开就是微信二维码；扫码加好友，备注「dsh-privacy」更容易通过。
 
 ## 安装
 
-插件没有构建步骤、没有运行时依赖：`client.js` 是手写的浏览器半片；`index.js` 只提供「更新」页签用的两个只读版本接口（当前版本 + GitHub 最新 tag，带缓存）。
+插件没有构建步骤、没有运行时依赖：`client.js` 是手写的浏览器半片；`index.js` 只提供几个只读接口（当前版本、GitHub 最新 tag、随包的二维码图片），都带缓存。
 
 ### 方式一：直接给 GitHub 地址（最简单）
 
@@ -71,7 +72,7 @@ Compatible with: dsh 0.2.x（Web GUI，已在 0.2.3-alpha.3 上验证）
 
 ```powershell
 # 锁版本（推荐）
-dsh plugin add github:souvc/dsh-privacy#v0.2.2
+dsh plugin add github:souvc/dsh-privacy#v0.3.0
 
 # 或跟随 main 最新提交
 dsh plugin add github:souvc/dsh-privacy#main
@@ -102,7 +103,7 @@ plugin_manager install_bundle target="https://github.com/souvc/dsh-privacy"
 plugin_manager install_bundle target="D:/work/dsh-privacy"
 ```
 
-> 想先验证的话：`npm install && npm test`，25 个用例全绿再安装。
+> 想先验证的话：`npm install && npm test`，36 个用例全绿再安装。
 
 ## 升级
 
@@ -118,7 +119,7 @@ plugin_manager install_bundle target="D:/work/dsh-privacy"
 
 ```powershell
 # 升到指定版本
-dsh plugin add github:souvc/dsh-privacy#v0.2.2
+dsh plugin add github:souvc/dsh-privacy#v0.3.0
 
 # 或跟随 main 最新提交
 dsh plugin add github:souvc/dsh-privacy#main
@@ -172,6 +173,8 @@ dsh-privacy/
 ├── client.js           # 浏览器半片：设置存储 + 遮挡引擎 + 侧栏面板，无构建步骤
 ├── cordis.patch.yml    # bundle 插入行
 ├── icon.svg            # 插件图标
+├── assets/
+│   └── contact-qr.png  # 联系用的微信二维码（插件面板与 README 共用）
 ├── locale/             # 插件列表与详情页的显示文案（en / zh）
 ├── guide/              # 详情页长介绍（meta.detail 指向的 Markdown）
 ├── test/
@@ -187,7 +190,7 @@ dsh-privacy/
 
 ```powershell
 npm install     # 仅测试用：jsdom / react / react-dom
-npm test        # node --test，当前 34 个用例
+npm test        # node --test，当前 36 个用例
 ```
 
 改完 `client.js` 后刷新页面即可生效（没有运行 `pnpm run dev:web` 时不会热更新）。
@@ -208,6 +211,16 @@ plugin_manager remove_bundle target="dsh-privacy"
 document.cookie = 'dsh_privacy=; max-age=0; path=/'
 localStorage.removeItem('dsh-privacy:settings:v1')
 ```
+
+## 反馈与联系
+
+有需求、想法，或者用的时候碰到问题，都欢迎直接找我：
+
+<img src="assets/contact-qr.png" width="240" alt="微信二维码：扫码加作者好友">
+
+扫上面的二维码加我微信（备注一句「dsh-privacy」更容易通过）；不急的话也可以去 [Issues](https://github.com/souvc/dsh-privacy/issues) 留言，这样别人也搜得到。
+
+插件面板里也有同一个入口：侧栏「项目名遮挡」→ 面板底部「反馈与联系」→「显示微信二维码」。
 
 ## License
 

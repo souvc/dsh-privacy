@@ -66,6 +66,10 @@ Settings live in the `dsh_privacy` cookie and in localStorage, so they usually s
 - Sidebar rows registered by plugins (such as a database inspector or an uptime radar) are masked together with the extensions switch; the built-in Sessions/Search/Plugins/Schedules rows are allowed through by a Chinese/English label allowlist, so another UI language masks a few extra rows — safe by default.
 - Inputs, `contenteditable`, and the plugin's own panel are left alone.
 
+## Feedback and contact
+
+Questions, requests, or bug reports: scan the WeChat QR in the [README](https://github.com/souvc/dsh-privacy#反馈与联系), or click "显示微信二维码" at the bottom of the plugin panel. For anything others might hit too, an [issue](https://github.com/souvc/dsh-privacy/issues) is the better place.
+
 ## Uninstall
 
 ```powershell

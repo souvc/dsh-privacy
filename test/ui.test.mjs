@@ -101,6 +101,36 @@ test('侧栏按钮打开面板、勾选项目写回设置', async () => {
   }
 })
 
+test('面板里有反馈入口，点了才去取二维码', async () => {
+  face.store.set(DEFAULTS)
+  const mounted = await mount()
+  const { container } = mounted
+  try {
+    await act(async () => {
+      container.querySelector('.dsp-action').dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+    })
+
+    const contact = container.querySelector('.dsp-contact')
+    assert.ok(contact, '面板底部应该有反馈与联系')
+    assert.match(contact.textContent, /反馈与联系/)
+    assert.equal(contact.querySelector('.dsp-qr'), null, '默认不加载二维码图片')
+
+    const trigger = contact.querySelector('.dsp-qr-toggle')
+    assert.equal(trigger.textContent, '显示微信二维码')
+
+    await act(async () => {
+      trigger.click()
+    })
+
+    const image = container.querySelector('.dsp-qr')
+    assert.ok(image, '点了之后要显示二维码')
+    assert.match(image.getAttribute('src'), /\/dsh-privacy\/contact-qr\.png$/)
+    assert.match(contact.textContent, /GitHub 提 Issue/)
+  } finally {
+    await unmount(mounted)
+  }
+})
+
 test('面板开关可以整体关闭遮挡', async () => {
   face.store.set(DEFAULTS)
   const mounted = await mount()

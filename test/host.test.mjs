@@ -136,3 +136,15 @@ test('不认识的路径返回 404', async () => {
   assert.equal(status, 404)
   assert.equal(body.error, '接口不存在')
 })
+
+test('/contact-qr.png 直接发随包的二维码图片', async () => {
+  const { route } = createHost()
+  const response = createResponse()
+  await route.handler({ url: '/dsh-privacy/contact-qr.png' }, response)
+
+  assert.equal(response.statusCode, 200)
+  assert.equal(response.headers['content-type'], 'image/png')
+  assert.ok(Buffer.isBuffer(response.body), '图片按字节发，不做 JSON 包装')
+  assert.equal(response.body.subarray(0, 8).toString('hex'), '89504e470d0a1a0a', 'PNG 魔数')
+  assert.ok(response.body.length > 10_000, '发的是完整图片，不是占位')
+})
