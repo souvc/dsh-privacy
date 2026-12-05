@@ -4,10 +4,35 @@
 > 两块互相独立：可以只遮工作区，也可以只遮插件页。只改屏幕上的显示，不动任何真实数据；关掉开关立刻逐字恢复。
 
 ```powershell
-dsh plugin add github:souvc/dsh/privacy#v0.2.1
+dsh plugin add github:souvc/dsh-privacy#v0.2.1
 ```
 
 Compatible with: dsh 0.2.x（Web GUI，已在 0.2.3-alpha.3 上验证）
+
+## 截图
+
+侧栏里的工作区名与路径变成星号，会话、拖拽、重命名一切照旧：
+
+![侧栏项目名已遮挡](snapshots/01-index.png)
+
+插件页打开「插件页插件名」后，列表里的插件名、简介、版本号一起变成星号：
+
+| 插件页列表 | 插件详情页 |
+|:--:|:--:|
+| <img src="snapshots/02-plugins.png" width="480" /> | <img src="snapshots/03-plugins-details.png" width="480" /> |
+
+遮挡面板与打码效果：两块独立开关，跟随长度 / 固定长度 / 保留前缀随时切换，改了立刻在侧栏生效。
+
+<table>
+  <tr>
+    <td><img src="snapshots/03-project.png" width="380" /></td>
+    <td><img src="snapshots/03-project-1.png" width="380" /></td>
+  </tr>
+  <tr>
+    <td><img src="snapshots/03-project-2.png" width="380" /></td>
+    <td><img src="snapshots/03-project-3.png" width="380" /></td>
+  </tr>
+</table>
 
 ## 为什么做这个
 
@@ -44,7 +69,7 @@ Compatible with: dsh 0.2.x（Web GUI，已在 0.2.3-alpha.3 上验证）
 
 ```powershell
 # 锁版本（推荐）
-dsh plugin add github:souvc/dsh/privacy#v0.2.1
+dsh plugin add github:souvc/dsh-privacy#v0.2.1
 
 # 或跟随 main 最新提交
 dsh plugin add github:souvc/dsh-privacy#main
@@ -89,7 +114,7 @@ plugin_manager install_bundle target="D:/work/dsh-privacy"
 
 ```powershell
 # 升到指定版本
-dsh plugin add github:souvc/dsh/privacy#v0.2.1
+dsh plugin add github:souvc/dsh-privacy#v0.2.1
 
 # 或跟随 main 最新提交
 dsh plugin add github:souvc/dsh-privacy#main

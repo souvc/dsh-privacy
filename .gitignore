@@ -27,6 +27,6 @@ desktop.ini
 # 本地锁文件（首次 npm install 生成，不入库）
 package-lock.json
 
-# 抓图工作目录与视觉工具缓存（只提交 docs/screenshots 里的成品）
+# 抓图工作目录与视觉工具缓存（只提交 snapshots/ 里的成品）
 .shots/
 .dsh-vision-router/

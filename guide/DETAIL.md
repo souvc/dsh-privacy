@@ -2,6 +2,8 @@ Turns the names that would give you away in DeepSeek Harness into `*` before a s
 
 The two halves are independent: mask only the sidebar, or only the plugin list, without dragging the other along.
 
+Screenshots: [snapshots](https://github.com/souvc/dsh-privacy/tree/main/snapshots).
+
 ## Who it is for
 
 People who screenshot DSH to share: the sidebar carries client names, repository names, or unannounced topics, and the plugin list spreads out your habits. The plugin only replaces text **already rendered on screen**, which is enough for a screenshot and does not get in the way of normal use.
@@ -29,7 +31,7 @@ Switchable from the panel at any time, with a live preview underneath; both swit
 
 ## Quick start
 
-1. Install: `dsh plugin add github:souvc/dsh/privacy#v0.2.1`
+1. Install: `dsh plugin add github:souvc/dsh-privacy#v0.2.1`
 2. Refresh the page (`Ctrl+R`).
 3. "Project name masking" appears at the sidebar foot, above Settings. Open the panel.
 4. Screenshotting the sidebar? Keep "Workspace names" on. Screenshotting the plugin list? Turn on "Plugin page names" too.
@@ -44,7 +46,7 @@ The "Update" tab on the plugin page reads the latest GitHub tag and compares it 
 Manual updates work too — installing again is the update, no need to remove the old copy first:
 
 ```powershell
-dsh plugin add github:souvc/dsh/privacy#v0.2.1
+dsh plugin add github:souvc/dsh-privacy#v0.2.1
 ```
 
 Use `dsh plugin add github:souvc/dsh-privacy#main` to follow the latest commit. DSH's built-in update button only serves official and npm-registry plugins; a Git-installed third-party plugin updates through this tab or the command above.
