@@ -29,7 +29,7 @@
 
 ## 快速上手
 
-1. 安装：`dsh plugin add github:souvc/dsh-privacy#v0.1.3`
+1. 安装：`dsh plugin add github:souvc/dsh-privacy#v0.2.0`
 2. 刷新页面（`Ctrl+R`）。
 3. 侧栏底部、设置按钮上方出现「项目名遮挡」，点开面板。
 4. 要截侧栏就确认「工作区项目名」开着；要截插件列表就再打开「插件页插件名」。
@@ -39,13 +39,15 @@
 
 ## 升级
 
-再装一次就是升级，不用先卸载：
+插件页的「更新」标签会查 GitHub 上的最新 tag，和本地版本比一下：有新版本就给一个「更新到 vX.Y.Z」按钮，点了走 DSH 的安装流程（相当于重装本插件），装完 `Ctrl+R` 生效；中途失败会保留当前版本。
+
+也可以手动升级——再装一次就是升级，不用先卸载：
 
 ```powershell
-dsh plugin add github:souvc/dsh-privacy#v0.1.3
+dsh plugin add github:souvc/dsh-privacy#v0.2.0
 ```
 
-`dsh plugin add github:souvc/dsh-privacy#main` 会跟随最新提交。装完 `Ctrl+R` 生效。DSH 只给官方插件和 npm registry 安装的插件自动检查新版本，Git 安装的插件要自己执行这条命令。
+`dsh plugin add github:souvc/dsh-privacy#main` 会跟随最新提交。DSH 内置的更新按钮只服务官方目录和 npm registry 安装的插件，Git 安装的第三方插件靠这个「更新」标签或命令行。
 
 ## 只遮你想遮的
 

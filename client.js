@@ -532,6 +532,21 @@ window.__ModuleLoader__.load({
       .dsp-item-path { overflow: hidden; color: var(--dsw-alias-label-tertiary, var(--dsw-alias-label-secondary)); font-family: var(--dsh-font-mono, monospace); font-size: 11px; line-height: 16px; white-space: nowrap; text-overflow: ellipsis; }
       .dsp-empty { margin: 12px 0; color: var(--dsw-alias-label-tertiary, var(--dsw-alias-label-secondary)); font-size: 12px; line-height: 18px; }
       .dsp-foot { flex: none; padding: 8px 12px 10px; border-top: 1px solid var(--dsw-alias-border-l4); color: var(--dsw-alias-label-caption, var(--dsw-alias-label-tertiary)); font-size: 11px; line-height: 16px; }
+      .dsp-upd { display: flex; flex-direction: column; gap: 10px; max-width: 560px; padding: 8px 2px 12px; }
+      .dsp-upd-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+      .dsp-upd-title { font-size: 14px; font-weight: 500; line-height: 20px; color: var(--dsw-alias-label-primary); }
+      .dsp-upd-rows { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--dsw-alias-border-l1); border-radius: 10px; background: var(--dsw-alias-bg-layer-1); }
+      .dsp-upd-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: 13px; line-height: 20px; }
+      .dsp-upd-key { color: var(--dsw-alias-label-tertiary, var(--dsw-alias-label-secondary)); }
+      .dsp-upd-value { color: var(--dsw-alias-label-primary); font-family: var(--dsh-font-mono, monospace); }
+      .dsp-upd-state { margin: 2px 0 0; font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-secondary); }
+      .dsp-upd-state[data-tone='new'] { color: var(--dsw-alias-brand-primary, inherit); }
+      .dsp-upd-state[data-tone='error'] { color: var(--dsw-alias-state-error-primary, #d14343); }
+      .dsp-upd-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+      .dsp-upd-action { display: inline-flex; align-items: center; height: 30px; padding: 0 14px; border: none; border-radius: 8px; background: var(--dsw-alias-brand-primary, #4f46e5); color: #fff; font-family: inherit; font-size: 13px; line-height: 1; cursor: pointer; }
+      .dsp-upd-action:hover { filter: brightness(1.06); }
+      .dsp-upd-note { margin: 0; color: var(--dsw-alias-label-caption, var(--dsw-alias-label-tertiary)); font-size: 11px; line-height: 16px; }
+      .dsp-upd-note a { color: var(--dsw-alias-brand-primary, inherit); }
     `
 
     // ------------------------------------------------------------- 小图标/小工具
@@ -894,6 +909,146 @@ window.__ModuleLoader__.load({
       )
     }
 
+    // -------------------------------------------------------------- 更新页签
+
+    /** 发布仓库：更新时按 tag 重装。 */
+    const GITHUB_REPO = 'souvc/dsh-privacy'
+    /** 宿主半片挂的只读接口，见 index.js。 */
+    const UPDATE_ENDPOINT = `${typeof location === 'undefined' ? '' : location.origin}/dsh-privacy/`
+
+    /**
+     * 比较两个版本号。
+     * @param {string} left 版本 A
+     * @param {string} right 版本 B
+     * @returns {number} 负数表示 A 更旧
+     */
+    function compareVersions(left, right) {
+      const a = String(left).replace(/^v/, '').split('.').map(part => Number.parseInt(part, 10) || 0)
+      const b = String(right).replace(/^v/, '').split('.').map(part => Number.parseInt(part, 10) || 0)
+
+      for (let index = 0; index < Math.max(a.length, b.length); index += 1) {
+        const diff = (a[index] ?? 0) - (b[index] ?? 0)
+        if (diff !== 0) return diff
+      }
+
+      return 0
+    }
+
+    /**
+     * 插件页的「更新」页签：查 GitHub 上的最新 tag，和本地版本比，需要时调起官方安装流程。
+     * 官方流程就是「重装」：装失败了原来那份还在，所以比手工删了再装更安全。
+     * @param {{ install?: (target: { spec: string, title: string, version: string }) => void }} props 页签属性
+     */
+    function PrivacyUpdateTab(props) {
+      const [state, setState] = useState({ phase: 'loading' })
+
+      const check = () => {
+        setState({ phase: 'loading' })
+
+        fetch(`${UPDATE_ENDPOINT}check`, { credentials: 'same-origin' })
+          .then(async response => {
+            let body = null
+            try {
+              body = await response.json()
+            } catch {
+              body = null
+            }
+            if (!response.ok) throw new Error(body?.error ?? `请求失败（HTTP ${response.status}）`)
+            return body ?? {}
+          })
+          .then(body => {
+            setState({
+              phase: 'done',
+              version: typeof body.version === 'string' ? body.version : '',
+              latest: typeof body.latest === 'string' ? body.latest : null,
+              error: typeof body.error === 'string' ? body.error : null,
+            })
+          })
+          .catch(error => setState({ phase: 'error', message: error?.message ?? String(error) }))
+      }
+
+      useEffect(() => {
+        check()
+      }, [])
+
+      const version = state.phase === 'done' ? state.version : ''
+      const latest = state.phase === 'done' ? state.latest : null
+      const updatable = version !== '' && latest !== null && compareVersions(latest, version) > 0
+
+      const update = () => {
+        if (latest === null || typeof props.install !== 'function') return
+        props.install({
+          spec: `github:${GITHUB_REPO}#v${latest}`,
+          title: '项目名遮挡',
+          version: String(latest),
+        })
+      }
+
+      return h(
+        'section',
+        { className: 'dsp-upd', 'data-dsh-privacy-ui': '' },
+        h(
+          'div',
+          { className: 'dsp-upd-head' },
+          h('span', { className: 'dsp-upd-title' }, '版本检查'),
+          h(
+            'button',
+            { type: 'button', className: 'dsp-link', onClick: check, disabled: state.phase === 'loading' },
+            state.phase === 'loading' ? '检查中…' : '重新检查',
+          ),
+        ),
+        state.phase === 'loading' ? h('p', { className: 'dsp-upd-note' }, '正在查 GitHub 上的最新版本…') : null,
+        state.phase === 'error'
+          ? h('p', { className: 'dsp-upd-state', 'data-tone': 'error' }, `检查失败：${state.message}`)
+          : null,
+        state.phase === 'done'
+          ? h(
+              'div',
+              { className: 'dsp-upd-rows' },
+              h(
+                'div',
+                { className: 'dsp-upd-row' },
+                h('span', { className: 'dsp-upd-key' }, '当前版本'),
+                h('span', { className: 'dsp-upd-value' }, version === '' ? '未知' : `v${version}`),
+              ),
+              h(
+                'div',
+                { className: 'dsp-upd-row' },
+                h('span', { className: 'dsp-upd-key' }, '最新版本'),
+                h('span', { className: 'dsp-upd-value' }, latest === null ? '没查到' : `v${latest}`),
+              ),
+              h(
+                'p',
+                { className: 'dsp-upd-state', 'data-tone': updatable ? 'new' : 'normal' },
+                state.error !== null
+                  ? `查询 GitHub 失败：${state.error}`
+                  : updatable
+                    ? `可以更新到 v${latest}`
+                    : '已经是最新版本。',
+              ),
+            )
+          : null,
+        updatable
+          ? h(
+              'div',
+              { className: 'dsp-upd-actions' },
+              h('button', { type: 'button', className: 'dsp-upd-action', onClick: update }, `更新到 v${latest}`),
+            )
+          : null,
+        h('p', { className: 'dsp-upd-note' }, '更新走 DSH 的安装流程，相当于重装本插件：装到一半失败会保留当前版本，装完刷新页面（Ctrl+R）生效。'),
+        h(
+          'p',
+          { className: 'dsp-upd-note' },
+          '想看每个版本改了什么：',
+          h(
+            'a',
+            { href: `https://github.com/${GITHUB_REPO}/tags`, target: '_blank', rel: 'noreferrer' },
+            `github.com/${GITHUB_REPO}/tags`,
+          ),
+        ),
+      )
+    }
+
     // ------------------------------------------------------------------ 挂载
 
     return {
@@ -930,6 +1085,14 @@ window.__ModuleLoader__.load({
               inject: () => ({ store, feed }),
             },
             PrivacyFooterAction,
+          ),
+        )
+
+        // 插件页的「更新」页签：装了官方插件页才出现，没装也不影响侧栏遮挡。
+        ctx.slots.inject('plugins.tab', () =>
+          ctx.slots.register(
+            { name: 'plugins.tab', id: 'dsh-privacy-update', order: 100, label: '更新' },
+            PrivacyUpdateTab,
           ),
         )
       },

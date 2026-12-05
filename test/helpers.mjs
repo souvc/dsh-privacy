@@ -141,6 +141,11 @@ export function flush(window) {
   return new Promise(resolve => window.setTimeout(resolve, 60))
 }
 
+/** 按插槽 id 找注册项（同一个插件可以注册好几处）。 */
+export function findRegistration(runtime, id) {
+  return runtime.registrations.find(entry => entry.options.id === id)
+}
+
 /** 只改工作区那一组开关，其余设置保持不动。 */
 export function setWorkspaces(face, patch) {
   const settings = face.store.getSnapshot()

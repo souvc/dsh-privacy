@@ -1,12 +1,145 @@
 /**
  * 项目名遮挡 · 宿主半片。
  *
- * 这个插件只在浏览器里工作：插件入口必须存在（cordis 要求有 apply），所以这里保留
- * 一个空实现，不注册任何工具、服务或路由，对模型和原有功能都没有影响。
+ * 只做一件事：给浏览器半片的「更新」页签提供两个只读接口——
+ *   当前安装的版本（读本包 package.json）
+ *   GitHub 上最新的 tag（查仓库 tags，带 60 秒缓存）
+ * 不注册工具、不改任何配置；接口失败也只是让页签显示「检查失败」，不影响其它功能。
  */
+
+import { readFile } from 'node:fs/promises'
 
 export const name = 'dsh-privacy'
 
-export function apply() {
-  // 浏览器半片见 client.js。
+/** 依赖 Web 服务来挂路由；没有 Web 的环境里这个半片不生效，浏览器半片照常工作。 */
+export const inject = ['webServer']
+
+/** 浏览器半片按 `${location.origin}/dsh-privacy/` 取数据。 */
+const ROUTE_PREFIX = '/dsh-privacy'
+
+/** 发布仓库与 API 地址。 */
+const REPO = 'souvc/dsh-privacy'
+const TAGS_URL = `https://api.github.com/repos/${REPO}/tags?per_page=100`
+const RELEASES_URL = `https://github.com/${REPO}/tags`
+
+/** tags 查询缓存：60 秒内重复检查不打 GitHub，避免刷新时把自己限流。 */
+const CACHE_MS = 60_000
+/** 单次外网请求超时。 */
+const TIMEOUT_MS = 8_000
+
+/**
+ * 发 JSON。
+ * @param {import('node:http').ServerResponse} response 响应
+ * @param {number} status 状态码
+ * @param {unknown} body 响应体
+ */
+function sendJson(response, status, body) {
+  const payload = JSON.stringify(body)
+  response.statusCode = status
+  response.setHeader('content-type', 'application/json; charset=utf-8')
+  response.setHeader('cache-control', 'no-store')
+  response.end(payload)
+}
+
+/**
+ * 从形如 `v0.2.0` / `0.2.0` 的 tag 里取出版本号；不是版本号就返回 undefined。
+ * @param {string} tag tag 名
+ * @returns {string | undefined} 版本号
+ */
+function versionOfTag(tag) {
+  const match = /^v?(\d+\.\d+\.\d+)$/.exec(tag)
+  return match === null ? undefined : match[1]
+}
+
+/**
+ * 比较两个版本号。
+ * @param {string} left 版本 A
+ * @param {string} right 版本 B
+ * @returns {number} 负数表示 A 更旧
+ */
+function compareVersions(left, right) {
+  const a = left.split('.').map(part => Number.parseInt(part, 10) || 0)
+  const b = right.split('.').map(part => Number.parseInt(part, 10) || 0)
+  for (let index = 0; index < Math.max(a.length, b.length); index += 1) {
+    const diff = (a[index] ?? 0) - (b[index] ?? 0)
+    if (diff !== 0) return diff
+  }
+  return 0
+}
+
+export function apply(ctx) {
+  /** 本包版本，每次安装后由 package.json 决定。 */
+  async function currentVersion() {
+    const raw = await readFile(new URL('./package.json', import.meta.url), 'utf8')
+    const version = JSON.parse(raw).version
+    return typeof version === 'string' && version !== '' ? version : '0.0.0'
+  }
+
+  let cache = null
+
+  /** 版本号最大的那个 tag，查不到就用 GitHub 的默认分支名兜底。 */
+  async function latestVersion() {
+    if (cache !== null && Date.now() - cache.at < CACHE_MS) return cache.value
+
+    const response = await fetch(TAGS_URL, {
+      headers: {
+        accept: 'application/vnd.github+json',
+        'user-agent': 'dsh-privacy',
+      },
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    })
+
+    if (!response.ok) throw new Error(`GitHub 返回 HTTP ${response.status}`)
+
+    const tags = await response.json()
+    const versions = (Array.isArray(tags) ? tags : [])
+      .map(item => (item !== null && typeof item === 'object' && typeof item.name === 'string' ? versionOfTag(item.name) : undefined))
+      .filter(version => version !== undefined)
+      .sort(compareVersions)
+
+    const value = versions.length === 0 ? null : versions[versions.length - 1]
+    cache = { at: Date.now(), value }
+    return value
+  }
+
+  /** 一次检查：当前版本 + 最新版本。外网失败时保留当前版本，只回报错误。 */
+  async function checkUpdate() {
+    const version = await currentVersion()
+    try {
+      const latest = await latestVersion()
+      return { version, latest, url: RELEASES_URL, error: null }
+    } catch (error) {
+      return { version, latest: null, url: RELEASES_URL, error: String(error?.message ?? error) }
+    }
+  }
+
+  ctx.effect(
+    () => ctx.webServer.register({
+      kind: 'prefix',
+      path: ROUTE_PREFIX,
+      auth: 'required',
+      handler: async (request, response) => {
+        try {
+          const url = new URL(request.url ?? '/', 'http://127.0.0.1')
+          const route = url.pathname.slice(ROUTE_PREFIX.length)
+
+          if (route === '/check') {
+            sendJson(response, 200, await checkUpdate())
+            return
+          }
+
+          if (route === '/version') {
+            sendJson(response, 200, { version: await currentVersion() })
+            return
+          }
+
+          sendJson(response, 404, { error: '接口不存在' })
+        } catch (error) {
+          ctx.logger?.warn?.(`[dsh-privacy] 版本检查异常：${error?.message ?? error}`)
+          sendJson(response, 500, { error: String(error?.message ?? error) })
+        }
+      },
+    }),
+    'dsh-privacy: version routes',
+  )
 }

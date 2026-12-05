@@ -4,7 +4,7 @@
 > 两块互相独立：可以只遮工作区，也可以只遮插件页。只改屏幕上的显示，不动任何真实数据；关掉开关立刻逐字恢复。
 
 ```powershell
-dsh plugin add github:souvc/dsh-privacy#v0.1.3
+dsh plugin add github:souvc/dsh-privacy#v0.2.0
 ```
 
 Compatible with: dsh 0.2.x（Web GUI，已在 0.2.3-alpha.3 上验证）
@@ -31,6 +31,7 @@ Compatible with: dsh 0.2.x（Web GUI，已在 0.2.3-alpha.3 上验证）
 - **设置持久化**：cookie + localStorage 双写。桌面端每次启动端口会变，只靠 localStorage 可能被重置，cookie 按主机名保留更稳；兜底默认「全部遮挡」，重置了也不会漏。
 - **零侵入**：只替换文本节点，跳过输入框、`contenteditable`、脚本样式和插件自己的面板；卸载插件或关掉开关时按记录逐字还原。
 - **跟侧栏一起适配**：宽侧栏显示「图标 + 文字 + 计数」，窄侧栏（56px 栏）收成圆形图标。
+- **更新页签**：插件页多一个「更新」标签，自动读 GitHub 上的最新 tag 并和本地版本比，需要时一键调起 DSH 的安装流程升级——不用再回命令行敲 tag。
 
 ## 安装
 
@@ -42,7 +43,7 @@ Compatible with: dsh 0.2.x（Web GUI，已在 0.2.3-alpha.3 上验证）
 
 ```powershell
 # 锁版本（推荐）
-dsh plugin add github:souvc/dsh-privacy#v0.1.3
+dsh plugin add github:souvc/dsh-privacy#v0.2.0
 
 # 或跟随 main 最新提交
 dsh plugin add github:souvc/dsh-privacy#main
@@ -71,24 +72,31 @@ plugin_manager install_bundle target="https://github.com/souvc/dsh-privacy"
 plugin_manager install_bundle target="D:/work/dsh-privacy"
 ```
 
-> 想先验证的话：`npm install && npm test`，20 个用例全绿再安装。
+> 想先验证的话：`npm install && npm test`，25 个用例全绿再安装。
 
 ## 升级
 
-升级就是再装一次，**不用先卸载**（`v0.1.1 → v0.1.2` 已实测原地替换，profile 里的依赖规格会一起改掉）：
+**推荐：插件页里点一下。** 打开「设置 → 插件 → 项目名遮挡 → 更新」，页面会自己查 GitHub 上的最新 tag：
+
+- 已是最新：显示 `已经是最新版本`；
+- 有新版本：给出版本对比和「更新到 vX.Y.Z」按钮，点它走 DSH 的安装流程，装完刷新页面即可；
+- 安装中途失败会保留当前版本，不会把插件弄丢。
+
+这个页签只做「检查 + 调起官方安装」，不求 DSH 内置的更新按钮——第三方 Git 插件本来就没有那个按钮（DSH 只给官方目录和 npm registry 安装的插件自动检查版本）。
+
+想手动升级也行，就是再装一次 tag，**不用先卸载**（`v0.1.1 → v0.1.2` 已实测原地替换，profile 里的依赖规格会一起改掉）：
 
 ```powershell
 # 升到指定版本
-dsh plugin add github:souvc/dsh-privacy#v0.1.3
+dsh plugin add github:souvc/dsh-privacy#v0.2.0
 
 # 或跟随 main 最新提交
 dsh plugin add github:souvc/dsh-privacy#main
 ```
 
-- **怎么知道有没有新版**：点开「设置 → 插件 → 项目名遮挡」，详情页标题下面就是当前版本号；去 [Releases / Tags](https://github.com/souvc/dsh-privacy/tags) 对比一下就知道。
+- **改了什么都写了备注**：每个 tag 的说明见 [Tags](https://github.com/souvc/dsh-privacy/tags) 与 [CHANGELOG.md](CHANGELOG.md)。
 - **生效方式**：装完刷新页面（`Ctrl+R`），不用重启 DSH。
 - **想退回旧版**：再 `add` 一次旧 tag，例如 `#v0.1.2`。
-- **为什么插件页没有「更新」按钮**：DSH 只对官方目录里的插件、以及从 npm registry 安装的第三方插件自动检查新版本并给出更新入口；从 Git 安装的第三方插件不做自动检查，所以升级要手动执行上面这条命令。
 
 ## 使用
 
@@ -123,12 +131,13 @@ dsh plugin add github:souvc/dsh-privacy#main
 - 路径同时按 `\` 和 `/` 两种写法匹配，Windows 与 POSIX 都能覆盖。
 - 只处理已经渲染进 DOM 的文字；新出现的节点由 `MutationObserver` 在下一帧补遮。
 - 插件页的遮挡是**按行整体打码**：插件名、简介、版本号都会变成星号，开关和按钮仍可点。这是有意取舍——插件名没有公开的数据接口，只能按内置插件页给出的 `data-plugin-*` 结构遮，宁可多遮一点也不漏。
+- 「更新」页签要联网访问 `api.github.com`（由宿主半片代查，60 秒缓存）；离线或 GitHub 限流时只会显示「查询失败」，不影响遮挡功能。
 
 ## 开发
 
 ```
 dsh-privacy/
-├── index.js            # 宿主半片：空实现（cordis 要求有 apply）
+├── index.js            # 宿主半片：/dsh-privacy/check 只读接口（读本地版本 + 查 GitHub tags，60 秒缓存）
 ├── client.js           # 浏览器半片：设置存储 + 遮挡引擎 + 侧栏面板，无构建步骤
 ├── cordis.patch.yml    # bundle 插入行
 ├── icon.svg            # 插件图标
@@ -137,7 +146,8 @@ dsh-privacy/
 ├── test/
 │   ├── helpers.mjs     # jsdom 环境 + 最小可用的 cordis 上下文
 │   ├── mask.test.mjs   # 遮挡引擎用例（工作区 / 插件页 / 两开关独立）
-│   └── ui.test.mjs     # 侧栏按钮与面板用例
+│   ├── ui.test.mjs     # 侧栏按钮与面板用例
+│   └── update.test.mjs # 更新页签用例（版本比较、安装入口、失败提示）
 └── package.json
 ```
 
@@ -145,7 +155,7 @@ dsh-privacy/
 
 ```powershell
 npm install     # 仅测试用：jsdom / react / react-dom
-npm test        # node --test，当前 20 个用例
+npm test        # node --test，当前 25 个用例
 ```
 
 改完 `client.js` 后刷新页面即可生效（没有运行 `pnpm run dev:web` 时不会热更新）。
