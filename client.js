@@ -1,7 +1,8 @@
 /**
  * 项目名遮挡 · 浏览器半片。
  *
- * 目的：截图时把侧栏里工作区的项目名显示成 `*`，避免项目名外泄。
+ * 目的：截图时把侧栏里工作区的项目名、以及插件页上的插件名显示成 `*`，避免名字外泄。
+ * 两块互相独立：可以只遮工作区，也可以只遮插件页，两个开关各管各的。
  * 原则：只改「显示」，不改数据、不接管内置组件；关掉开关立刻恢复原文。
  *
  * 位置：侧栏底部（设置上方）多一个按钮，点开选择要遮挡哪些项目，以及遮挡方式。
@@ -18,8 +19,17 @@ window.__ModuleLoader__.load({
     const STORAGE_KEY = 'dsh-privacy:settings:v1'
     const COOKIE_KEY = 'dsh_privacy'
 
-    /** 默认：开启遮挡，覆盖全部项目，固定 6 个星号。装好后截图即可用。 */
-    const DEFAULTS = { enabled: true, all: true, ids: [], mode: 'fixed', stars: 6, keep: 4 }
+    /**
+     * 默认：工作区项目名默认全遮（装好后截图即可用），插件页默认不遮。
+     * 遮挡样式（跟随长度/固定长度/保留前缀）两块共用一份。
+     */
+    const DEFAULTS = Object.freeze({
+      mode: 'fixed',
+      stars: 6,
+      keep: 4,
+      workspaces: { enabled: true, all: true, ids: [] },
+      plugins: { enabled: false },
+    })
     /** 遮挡方式：跟随长度 / 固定长度 / 保留前缀。 */
     const MODES = ['auto', 'fixed', 'prefix']
     const MODE_OPTIONS = Object.freeze([
@@ -40,6 +50,14 @@ window.__ModuleLoader__.load({
     const SKIP_SELECTOR =
       'input, textarea, select, option, script, style, noscript, [contenteditable], [data-dsh-privacy-ui]'
 
+    /**
+     * 插件页里「名字都在这里」的容器，由内置插件页自己加的稳定标记：
+     * `data-plugin-row` 是插件行，`data-plugin-package` 是已安装插件卡片，
+     * 详情页则是标题、包名和紧跟包名的简介。
+     */
+    const PLUGIN_SCOPE_SELECTOR =
+      '[data-plugin-row], [data-plugin-package], [data-plugin-detail] h3, [data-plugin-detail] code[data-plugin-name]'
+
     const EMPTY_WORKSPACES = Object.freeze({
       items: [],
       archivedSessionIds: [],
@@ -59,17 +77,26 @@ window.__ModuleLoader__.load({
       const source = raw !== null && typeof raw === 'object' ? raw : {}
       const stars = Number(source.stars)
       const keep = Number(source.keep)
-      const ids = Array.isArray(source.ids)
-        ? source.ids.filter(id => typeof id === 'string' && id !== '')
-        : []
       const mode = MODES.includes(source.mode) ? source.mode : DEFAULTS.mode
+      // 旧版把工作区开关平铺在顶层，读到时按旧结构迁移，设置不会丢。
+      const legacy = source.workspaces === undefined && (source.enabled !== undefined || source.all !== undefined || source.ids !== undefined)
+      const workspaces = source.workspaces !== null && typeof source.workspaces === 'object'
+        ? source.workspaces
+        : legacy ? source : {}
+      const plugins = source.plugins !== null && typeof source.plugins === 'object' ? source.plugins : {}
+      const ids = Array.isArray(workspaces.ids)
+        ? workspaces.ids.filter(id => typeof id === 'string' && id !== '')
+        : []
       return {
-        enabled: source.enabled !== false,
-        all: source.all !== false,
-        ids: [...new Set(ids)],
         mode,
         stars: Number.isFinite(stars) ? clamp(Math.round(stars), STARS_MIN, STARS_MAX) : DEFAULTS.stars,
         keep: Number.isFinite(keep) ? clamp(Math.round(keep), KEEP_MIN, KEEP_MAX) : DEFAULTS.keep,
+        workspaces: {
+          enabled: workspaces.enabled !== false,
+          all: workspaces.all !== false,
+          ids: [...new Set(ids)],
+        },
+        plugins: { enabled: plugins.enabled === true },
       }
     }
 
@@ -246,15 +273,15 @@ window.__ModuleLoader__.load({
           : handle => window.clearTimeout(handle)
 
       function selectedRows() {
-        const settings = store.getSnapshot()
+        const workspaces = store.getSnapshot().workspaces
         const rows = readRows()
-        if (settings.all) return rows
-        return rows.filter(row => settings.ids.includes(row.workspaceId))
+        if (workspaces.all) return rows
+        return rows.filter(row => workspaces.ids.includes(row.workspaceId))
       }
 
       function rebuildPatterns() {
         const settings = store.getSnapshot()
-        if (!settings.enabled) {
+        if (!settings.workspaces.enabled) {
           patterns = []
           return
         }
@@ -283,6 +310,22 @@ window.__ModuleLoader__.load({
         return parent.closest(SKIP_SELECTOR) !== null
       }
 
+      /** 详情页里紧跟包名的那段简介，它本身没有稳定标记，靠结构判断。 */
+      function isDetailDescription(element) {
+        if (element.tagName !== 'P') return false
+        if (element.closest('[data-plugin-detail]') === null) return false
+        const previous = element.previousElementSibling
+        return previous !== null && previous.querySelector('code[data-plugin-name]') !== null
+      }
+
+      /** 当前文本节点是否落在插件页的「名字区」里。 */
+      function isPluginScoped(node) {
+        const parent = node.parentElement
+        if (parent === null) return false
+        if (parent.closest(PLUGIN_SCOPE_SELECTOR) !== null) return true
+        return isDetailDescription(parent)
+      }
+
       function maskNode(node) {
         const current = node.nodeValue
         if (current === null || current === '') return false
@@ -291,7 +334,11 @@ window.__ModuleLoader__.load({
         const original = originals.get(node)
         // 文本被 React 重新写回原文时，以新文本作为新的「原文」。
         const base = original !== undefined && current === written.get(node) ? original : current
-        const next = applyPatterns(base)
+        const settings = store.getSnapshot()
+        // 插件页的名字区整段打码，其余位置按工作区名字做替换。
+        const next = settings.plugins.enabled && isPluginScoped(node)
+          ? maskText(base, settings)
+          : applyPatterns(base)
 
         if (next === base) {
           if (original !== undefined) {
@@ -454,6 +501,8 @@ window.__ModuleLoader__.load({
       .dsp-switch { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--dsw-alias-border-l4); border-bottom: 1px solid var(--dsw-alias-border-l4); font-size: 13px; line-height: 20px; cursor: pointer; }
       .dsp-switch input { flex: none; margin: 0; }
       .dsp-switch-hint { margin-left: auto; color: var(--dsw-alias-label-tertiary, var(--dsw-alias-label-secondary)); font-size: 12px; }
+      .dsp-switches .dsp-switch + .dsp-switch { border-top: none; }
+      .dsp-note { margin: 6px 0 0; padding: 0 2px; color: var(--dsw-alias-label-caption, var(--dsw-alias-label-tertiary)); font-size: 11px; line-height: 16px; }
       .dsp-modes { display: flex; flex-direction: column; gap: 2px; margin: 10px 0 0; }
       .dsp-mode { display: flex; align-items: center; gap: 8px; padding: 6px; border-radius: 8px; font-size: 13px; line-height: 20px; cursor: pointer; }
       .dsp-mode:hover { background: var(--dsw-alias-interactive-bg-hover, rgba(127, 127, 127, 0.12)); }
@@ -627,25 +676,27 @@ window.__ModuleLoader__.load({
       const closePanel = () => setOpen(false)
       useDismiss(rootRef, open, closePanel)
 
-      const isSelected = workspaceId => settings.all || settings.ids.includes(workspaceId)
-      const selectedCount = settings.all ? rows.length : rows.filter(row => settings.ids.includes(row.workspaceId)).length
-      const countText = settings.enabled ? `${selectedCount}/${rows.length}` : '关'
+      const { workspaces, plugins } = settings
+      const isSelected = workspaceId => workspaces.all || workspaces.ids.includes(workspaceId)
+      const selectedCount = workspaces.all ? rows.length : rows.filter(row => workspaces.ids.includes(row.workspaceId)).length
+      const anyOn = workspaces.enabled || plugins.enabled
+      const countText = !anyOn ? '关' : workspaces.enabled ? `${selectedCount}/${rows.length}` : '插件'
       const sample = rows.length === 0 ? '' : rows[0].title || pathBasename(rows[0].path)
 
       const toggleProject = workspaceId => {
-        if (settings.all) {
+        if (workspaces.all) {
           const ids = rows.filter(row => row.workspaceId !== workspaceId).map(row => row.workspaceId)
-          store.set({ ...settings, all: false, ids })
+          store.set({ ...settings, workspaces: { ...workspaces, all: false, ids } })
           return
         }
-        const ids = settings.ids.includes(workspaceId)
-          ? settings.ids.filter(id => id !== workspaceId)
-          : [...settings.ids, workspaceId]
-        store.set({ ...settings, all: ids.length === rows.length && rows.length !== 0, ids })
+        const ids = workspaces.ids.includes(workspaceId)
+          ? workspaces.ids.filter(id => id !== workspaceId)
+          : [...workspaces.ids, workspaceId]
+        store.set({ ...settings, workspaces: { ...workspaces, all: ids.length === rows.length && rows.length !== 0, ids } })
       }
 
       const setAll = on => {
-        store.set({ ...settings, all: on, ids: [] })
+        store.set({ ...settings, workspaces: { ...workspaces, all: on, ids: [] } })
       }
 
       return h(
@@ -667,12 +718,12 @@ window.__ModuleLoader__.load({
               {
                 type: 'button',
                 className: 'dsp-action',
-                'data-on': settings.enabled ? '' : undefined,
+                'data-on': anyOn ? '' : undefined,
                 'aria-expanded': open ? 'true' : 'false',
-                'aria-label': settings.enabled
-                  ? `项目名遮挡：已遮挡 ${selectedCount} 个项目`
-                  : '项目名遮挡：已关闭',
-                title: settings.enabled ? '项目名遮挡已开启，点击选择项目' : '项目名遮挡已关闭，点击开启',
+                'aria-label': !anyOn
+                  ? '项目名遮挡：已关闭'
+                  : `项目名遮挡：${workspaces.enabled ? `工作区 ${selectedCount}/${rows.length}` : '仅插件'}${plugins.enabled ? '，插件页已遮挡' : ''}`,
+                title: anyOn ? '项目名遮挡已开启，点击调整' : '项目名遮挡已关闭，点击开启',
                 onClick: () => setOpen(value => !value),
               },
               h(IconEyeOff),
@@ -697,23 +748,49 @@ window.__ModuleLoader__.load({
                     'div',
                     null,
                     h('div', { className: 'dsp-title' }, '项目名遮挡'),
-                    h('div', { className: 'dsp-subtitle' }, '截图时把项目名显示成 *，只改显示'),
+                    h('div', { className: 'dsp-subtitle' }, '截图时把工作区名、插件名显示成 *，只改显示'),
                   ),
                   h('button', { type: 'button', className: 'dsp-close', 'aria-label': '关闭', onClick: closePanel }, h(IconClose)),
                 ),
                 h(
                   'div',
                   { className: 'dsp-body' },
+                  h('div', { className: 'dsp-list-head' }, h('span', null, '遮挡范围')),
                   h(
-                    'label',
-                    { className: 'dsp-switch' },
-                    h('input', {
-                      type: 'checkbox',
-                      checked: settings.enabled,
-                      onChange: event => store.set({ ...settings, enabled: event.target.checked }),
-                    }),
-                    h('span', null, '开启遮挡'),
-                    h('span', { className: 'dsp-switch-hint' }, settings.enabled ? '已开启' : '已关闭'),
+                    'div',
+                    { className: 'dsp-switches' },
+                    h(
+                      'label',
+                      { className: 'dsp-switch' },
+                      h('input', {
+                        type: 'checkbox',
+                        checked: workspaces.enabled,
+                        onChange: event =>
+                          store.set({ ...settings, workspaces: { ...workspaces, enabled: event.target.checked } }),
+                      }),
+                      h('span', null, '工作区项目名'),
+                      h(
+                        'span',
+                        { className: 'dsp-switch-hint' },
+                        workspaces.enabled ? `${selectedCount}/${rows.length}` : '已关闭',
+                      ),
+                    ),
+                    h(
+                      'label',
+                      { className: 'dsp-switch' },
+                      h('input', {
+                        type: 'checkbox',
+                        checked: plugins.enabled,
+                        onChange: event => store.set({ ...settings, plugins: { enabled: event.target.checked } }),
+                      }),
+                      h('span', null, '插件页插件名'),
+                      h('span', { className: 'dsp-switch-hint' }, plugins.enabled ? '已开启' : '已关闭'),
+                    ),
+                  ),
+                  h(
+                    'p',
+                    { className: 'dsp-note' },
+                    '两处开关互不影响。插件页是按行整体打码：插件名、简介、版本号都会变成星号，方便截图，但不适合日常阅读。',
                   ),
                   h(
                     'div',
@@ -764,7 +841,7 @@ window.__ModuleLoader__.load({
                         h(
                           'code',
                           { className: 'dsp-preview-text' },
-                          settings.enabled ? maskText(sample, settings) : `${sample}（已关闭）`,
+                          anyOn ? maskText(sample, settings) : `${sample}（已关闭）`,
                         ),
                       ),
                   rows.length === 0
@@ -810,7 +887,7 @@ window.__ModuleLoader__.load({
                         ),
                       ),
                 ),
-                h('div', { className: 'dsp-foot' }, '只影响界面显示与截图，不改动工作区名称；关掉「开启遮挡」立即恢复原文。'),
+                h('div', { className: 'dsp-foot' }, '只影响界面显示与截图，不改动任何名字；关掉对应开关立即恢复原文。'),
               )
             : null,
         ),

@@ -1,17 +1,17 @@
 # dsh-privacy
 
-> DeepSeek Harness（DSH）的「项目名遮挡」插件：截图前把侧栏里的工作区项目名、路径显示成 `*`。
-> 只改屏幕上的显示，不动任何真实数据；关掉开关立刻逐字恢复。
+> DeepSeek Harness（DSH）的「项目名遮挡」插件：截图前把侧栏里的工作区项目名、路径，以及插件页上的插件名显示成 `*`。
+> 两块互相独立：可以只遮工作区，也可以只遮插件页。只改屏幕上的显示，不动任何真实数据；关掉开关立刻逐字恢复。
 
 ```powershell
-dsh plugin add github:souvc/dsh-privacy#v0.1.1
+dsh plugin add github:souvc/dsh-privacy#v0.1.2
 ```
 
 Compatible with: dsh 0.2.x（Web GUI，已在 0.2.3-alpha.3 上验证）
 
 ## 为什么做这个
 
-经常给 DSH 截图分享，侧栏的项目名容易带出客户名、仓库名或还没公开的选题。这个插件只做一件很浅的事：把**页面上已经渲染出来的文字**换成星号。
+经常给 DSH 截图分享，侧栏的项目名容易带出客户名、仓库名或还没公开的选题；插件列表也一样，会把你的使用习惯摊开。这个插件只做一件很浅的事：把**页面上已经渲染出来的文字**换成星号。
 
 它不加密、不改工作区注册表、不影响模型和会话，也不接管内置组件——截图够用，随手可关。适合「截图时不想露出项目名」这种场景，不适合当作真正的隐私保护方案。
 
@@ -25,10 +25,11 @@ Compatible with: dsh 0.2.x（Web GUI，已在 0.2.3-alpha.3 上验证）
   | 固定长度 | `******` | 统一长度；星号数量 3–24 可调 |
   | 保留前缀 | `alpha*******` | 保留前 1–12 个字符，能看出 `dsh-`、`open-` 这类前缀 |
 
-- **选择范围**：遮挡全部项目，或只遮挡勾选的几个；面板里显示真名，方便挑。
+- **两块开关，互不影响**：`工作区项目名` 管侧栏，`插件页插件名` 管扩展页；只截侧栏就不必动插件页，只截插件列表也不会牵连工作区。
+- **选择范围**：工作区可以遮挡全部项目，或只遮挡勾选的几个；面板里显示真名，方便挑。
 - **实时预览**：面板底部按当前方式给出示例效果，不用来回切截图验证。
 - **设置持久化**：cookie + localStorage 双写。桌面端每次启动端口会变，只靠 localStorage 可能被重置，cookie 按主机名保留更稳；兜底默认「全部遮挡」，重置了也不会漏。
-- **零侵入**：只替换文本节点，跳过输入框、`contenteditable`、脚本样式和插件自己的面板；卸载插件或关掉总开关时按记录逐字还原。
+- **零侵入**：只替换文本节点，跳过输入框、`contenteditable`、脚本样式和插件自己的面板；卸载插件或关掉开关时按记录逐字还原。
 - **跟侧栏一起适配**：宽侧栏显示「图标 + 文字 + 计数」，窄侧栏（56px 栏）收成圆形图标。
 
 ## 安装
@@ -40,8 +41,8 @@ Compatible with: dsh 0.2.x（Web GUI，已在 0.2.3-alpha.3 上验证）
 不用下载源码、不用 clone，`dsh plugin add` 会把仓库当 pnpm 依赖装进当前 profile：
 
 ```powershell
-# 锁版本（推荐）
-dsh plugin add github:souvc/dsh-privacy#v0.1.1
+    # 锁版本（推荐）
+    dsh plugin add github:souvc/dsh-privacy#v0.1.2
 
 # 或跟随 main 最新提交
 dsh plugin add github:souvc/dsh-privacy#main
@@ -71,14 +72,14 @@ plugin_manager install_bundle target="https://github.com/souvc/dsh-privacy"
 plugin_manager install_bundle target="D:/work/dsh-privacy"
 ```
 
-> 想先验证的话：`npm install && npm test`，15 个用例全绿再安装。
+> 想先验证的话：`npm install && npm test`，20 个用例全绿再安装。
 
 ## 使用
 
 1. 侧栏底部、设置按钮上方，点「项目名遮挡」。
-2. 顶部「开启遮挡」是总开关；下面是遮挡方式和对应数量。
-3. 在项目列表里勾选要遮挡的项目，「全部 / 清空」可以一键切换。
-4. 截图；拍完把总开关关掉，页面立刻恢复原文。
+2. 「遮挡范围」里两行开关各管一块：`工作区项目名`（默认开）、`插件页插件名`（默认关）。
+3. 下面是遮挡方式和对应数量；再往下是项目列表，勾选要遮挡的项目，「全部 / 清空」可以一键切换。
+4. 截图；拍完把对应开关关掉，页面立刻恢复原文。
 
 > 输入框（例如重命名对话框）里的文字不参与遮挡，这是有意的：避免影响编辑。插件面板本身也显示真名，方便你挑选。
 
@@ -88,12 +89,15 @@ plugin_manager install_bundle target="D:/work/dsh-privacy"
 
 | 字段 | 默认值 | 说明 |
 | --- | --- | --- |
-| `enabled` | `true` | 总开关 |
 | `mode` | `fixed` | `auto` 跟随长度 / `fixed` 固定长度 / `prefix` 保留前缀 |
 | `stars` | `6` | `fixed` 模式的星号数量（3–24） |
 | `keep` | `4` | `prefix` 模式保留的前缀字符数（1–12） |
-| `all` | `true` | 是否覆盖全部项目 |
-| `ids` | `[]` | `all` 为 `false` 时，被遮挡项目的 `workspaceId` 列表 |
+| `workspaces.enabled` | `true` | 是否遮挡侧栏的工作区项目名与路径 |
+| `workspaces.all` | `true` | 工作区是否覆盖全部项目 |
+| `workspaces.ids` | `[]` | `workspaces.all` 为 `false` 时，被遮挡项目的 `workspaceId` 列表 |
+| `plugins.enabled` | `false` | 是否遮挡插件页里的插件名（按行整体打码） |
+
+旧版平铺的 `enabled` / `all` / `ids` 读到时会自动迁移到 `workspaces.*`，升级不会丢设置。
 
 ## 边界与已知限制
 
@@ -102,6 +106,7 @@ plugin_manager install_bundle target="D:/work/dsh-privacy"
 - 名字短于 3 个字符的工作区不参与遮挡（会大量误伤无关文字）。
 - 路径同时按 `\` 和 `/` 两种写法匹配，Windows 与 POSIX 都能覆盖。
 - 只处理已经渲染进 DOM 的文字；新出现的节点由 `MutationObserver` 在下一帧补遮。
+- 插件页的遮挡是**按行整体打码**：插件名、简介、版本号都会变成星号，开关和按钮仍可点。这是有意取舍——插件名没有公开的数据接口，只能按内置插件页给出的 `data-plugin-*` 结构遮，宁可多遮一点也不漏。
 
 ## 开发
 
@@ -115,7 +120,7 @@ dsh-privacy/
 ├── guide/              # 详情页长介绍（meta.detail 指向的 Markdown）
 ├── test/
 │   ├── helpers.mjs     # jsdom 环境 + 最小可用的 cordis 上下文
-│   ├── mask.test.mjs   # 遮挡引擎用例
+│   ├── mask.test.mjs   # 遮挡引擎用例（工作区 / 插件页 / 两开关独立）
 │   └── ui.test.mjs     # 侧栏按钮与面板用例
 └── package.json
 ```
@@ -124,7 +129,7 @@ dsh-privacy/
 
 ```powershell
 npm install     # 仅测试用：jsdom / react / react-dom
-npm test        # node --test，当前 15 个用例
+npm test        # node --test，当前 20 个用例
 ```
 
 改完 `client.js` 后刷新页面即可生效（没有运行 `pnpm run dev:web` 时不会热更新）。

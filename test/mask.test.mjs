@@ -3,7 +3,7 @@
  */
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { ROWS, loadPlugin, flush } from './helpers.mjs'
+import { ROWS, loadPlugin, flush, setWorkspaces, setPlugins } from './helpers.mjs'
 
 test('默认遮挡全部项目名与路径', async () => {
   const { dom, window } = loadPlugin()
@@ -23,7 +23,7 @@ test('只勾选指定项目时其余项目保持原文', async () => {
   const { dom, window, face } = loadPlugin()
   try {
     await flush(window)
-    face.store.set({ ...face.store.getSnapshot(), all: false, ids: ['ws-alpha'] })
+    setWorkspaces(face, { all: false, ids: ['ws-alpha'] })
     await flush(window)
     const titles = [...window.document.querySelectorAll('.title')].map(node => node.textContent)
     assert.deepEqual(titles, ['******', 'beta-open'])
@@ -63,13 +63,13 @@ test('关掉开关后原文逐字恢复，重新开启再遮住', async () => {
   const { dom, window, face } = loadPlugin()
   try {
     await flush(window)
-    face.store.set({ ...face.store.getSnapshot(), enabled: false })
+    setWorkspaces(face, { enabled: false })
     await flush(window)
     const titles = [...window.document.querySelectorAll('.title')].map(node => node.textContent)
     assert.deepEqual(titles, ['alpha-secret', 'beta-open'])
     assert.equal(window.document.querySelector('.chat p').textContent, 'working on alpha-secret right now')
 
-    face.store.set({ ...face.store.getSnapshot(), enabled: true })
+    setWorkspaces(face, { enabled: true })
     await flush(window)
     assert.equal(window.document.querySelector('.chat p').textContent, 'working on ****** right now')
   } finally {
@@ -164,16 +164,88 @@ test('切换方式后立刻就地重算，关掉再打开仍是所选方式', as
     await flush(window)
     assert.equal(window.document.querySelector('.title').textContent, '*'.repeat('alpha-secret'.length))
 
-    face.store.set({ ...face.store.getSnapshot(), enabled: false })
+    setWorkspaces(face, { enabled: false })
     await flush(window)
     assert.equal(window.document.querySelector('.title').textContent, 'alpha-secret')
 
-    face.store.set({ ...face.store.getSnapshot(), enabled: true, mode: 'prefix', keep: 4 })
+    face.store.set({ ...face.store.getSnapshot(), mode: 'prefix', keep: 4 })
+    setWorkspaces(face, { enabled: true })
     await flush(window)
     assert.equal(
       window.document.querySelector('.title').textContent,
       'alph' + '*'.repeat('alpha-secret'.length - 4),
     )
+  } finally {
+    dom.window.close()
+  }
+})
+
+test('插件页默认不动，工作区照旧遮挡', async () => {
+  const { dom, window } = loadPlugin()
+  try {
+    await flush(window)
+    const rowTitle = window.document.querySelector('.plugin-row-title')
+    assert.equal(rowTitle.textContent, 'dsh-privacy')
+    assert.equal(window.document.querySelector('.plugin-row-code').textContent, 'dsh-privacy')
+    assert.equal(window.document.querySelector('.plugin-title').textContent, 'dsh-dbcheck')
+    assert.equal(window.document.querySelector('.title').textContent, '******')
+  } finally {
+    dom.window.close()
+  }
+})
+
+test('打开插件页遮挡后，插件名、简介、版本行一起打码', async () => {
+  const { dom, window, face } = loadPlugin()
+  try {
+    await flush(window)
+    setPlugins(face, { enabled: true })
+    await flush(window)
+    for (const selector of ['.plugin-title', '.plugin-name code', '.plugin-desc', '.plugin-row-title', '.plugin-row-code']) {
+      const text = window.document.querySelector(selector).textContent
+      assert.equal(text, '*'.repeat(6), `${selector} 应打码`)
+    }
+    // 官方插件条目不是用户自己的东西，保持原文。
+    assert.equal(window.document.querySelector('.plugin-item-title').textContent, '官方插件')
+  } finally {
+    dom.window.close()
+  }
+})
+
+test('两个开关互不影响：只遮插件时工作区与正文保持原文', async () => {
+  const { dom, window, face } = loadPlugin()
+  try {
+    await flush(window)
+    setWorkspaces(face, { enabled: false })
+    setPlugins(face, { enabled: true })
+    await flush(window)
+    assert.equal(window.document.querySelector('.title').textContent, 'alpha-secret')
+    assert.equal(window.document.querySelector('.chat p').textContent, 'working on alpha-secret right now')
+    assert.equal(window.document.querySelector('.plugin-row-title').textContent, '*'.repeat(6))
+
+    setPlugins(face, { enabled: false })
+    setWorkspaces(face, { enabled: true })
+    await flush(window)
+    assert.equal(window.document.querySelector('.title').textContent, '******')
+    assert.equal(window.document.querySelector('.plugin-row-title').textContent, 'dsh-privacy')
+  } finally {
+    dom.window.close()
+  }
+})
+
+test('旧版平铺设置会迁移到工作区开关', async () => {
+  const { dom, window, face } = loadPlugin()
+  try {
+    await flush(window)
+    face.store.set({ enabled: false, all: false, ids: ['ws-alpha'], mode: 'auto', stars: 9 })
+    const settings = face.store.getSnapshot()
+    assert.equal(settings.workspaces.enabled, false)
+    assert.equal(settings.workspaces.all, false)
+    assert.deepEqual([...settings.workspaces.ids], ['ws-alpha'])
+    assert.equal(settings.plugins.enabled, false)
+    assert.equal(settings.mode, 'auto')
+    assert.equal(settings.stars, 9)
+    await flush(window)
+    assert.equal(window.document.querySelector('.title').textContent, 'alpha-secret')
   } finally {
     dom.window.close()
   }

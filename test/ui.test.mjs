@@ -31,7 +31,13 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true
 const { createRoot } = await import('react-dom/client')
 const act = React.act
 
-const DEFAULTS = { enabled: true, all: true, ids: [], mode: 'fixed', stars: 6, keep: 4 }
+const DEFAULTS = {
+  mode: 'fixed',
+  stars: 6,
+  keep: 4,
+  workspaces: { enabled: true, all: true, ids: [] },
+  plugins: { enabled: false },
+}
 const Component = registration.component
 
 async function mount() {
@@ -82,8 +88,8 @@ test('侧栏按钮打开面板、勾选项目写回设置', async () => {
       boxes[1].click()
     })
     const settings = face.store.getSnapshot()
-    assert.equal(settings.all, false)
-    assert.deepEqual([...settings.ids], ['ws-alpha'])
+    assert.equal(settings.workspaces.all, false)
+    assert.deepEqual([...settings.workspaces.ids], ['ws-alpha'])
     assert.match(container.querySelector('.dsp-count').textContent, /1\/2/)
 
     // 取消勾选后，被取消的项目立刻恢复原文。
@@ -107,7 +113,7 @@ test('面板开关可以整体关闭遮挡', async () => {
     await act(async () => {
       toggle.click()
     })
-    assert.equal(face.store.getSnapshot().enabled, false)
+    assert.equal(face.store.getSnapshot().workspaces.enabled, false)
     assert.match(container.querySelector('.dsp-count').textContent, /关/)
   } finally {
     await unmount(mounted)
@@ -115,7 +121,7 @@ test('面板开关可以整体关闭遮挡', async () => {
 })
 
 test('「全部」「清空」按钮切换选择范围', async () => {
-  face.store.set({ ...DEFAULTS, all: false, ids: [] })
+  face.store.set({ ...DEFAULTS, workspaces: { enabled: true, all: false, ids: [] } })
   const mounted = await mount()
   const { container } = mounted
   try {
@@ -127,13 +133,39 @@ test('「全部」「清空」按钮切换选择范围', async () => {
     await act(async () => {
       links[0].click()
     })
-    assert.equal(face.store.getSnapshot().all, true)
+    assert.equal(face.store.getSnapshot().workspaces.all, true)
     await act(async () => {
       links[1].click()
     })
     const settings = face.store.getSnapshot()
-    assert.equal(settings.all, false)
-    assert.deepEqual([...settings.ids], [])
+    assert.equal(settings.workspaces.all, false)
+    assert.deepEqual([...settings.workspaces.ids], [])
+  } finally {
+    await unmount(mounted)
+  }
+})
+
+test('面板里插件页开关独立生效', async () => {
+  face.store.set(DEFAULTS)
+  const mounted = await mount()
+  const { container } = mounted
+  try {
+    await act(async () => {
+      container.querySelector('.dsp-action').dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+    })
+    const switches = [...container.querySelectorAll('.dsp-switch input')]
+    assert.equal(switches.length, 2, '应有两组独立开关：工作区、插件页')
+    assert.equal(switches[0].checked, true)
+    assert.equal(switches[1].checked, false)
+
+    await act(async () => {
+      switches[1].click()
+    })
+    assert.equal(face.store.getSnapshot().plugins.enabled, true)
+    assert.equal(face.store.getSnapshot().workspaces.enabled, true)
+    assert.match(container.querySelector('.dsp-action').getAttribute('aria-label'), /插件页已遮挡/)
+    await flush(window)
+    assert.equal(window.document.querySelector('.plugin-row-title').textContent, '*'.repeat(6))
   } finally {
     await unmount(mounted)
   }

@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Project name masking",
-    "description": "Turns workspace project names and paths in the sidebar into asterisks before a screenshot. Three mask styles, display-only, data untouched.",
+    "description": "Turns workspace names, paths and plugin names in the extensions page into asterisks before a screenshot. Two independent switches, three styles, display-only.",
     "detail": "guide/DETAIL.md"
   }
 }

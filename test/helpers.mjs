@@ -28,6 +28,18 @@ export const HTML = `<!doctype html><html><body>
     <textarea>alpha-secret</textarea>
   </div>
   <div class="chat"><p>working on alpha-secret right now</p></div>
+  <div data-plugin-detail="dsh-dbcheck">
+    <h3 class="plugin-title">dsh-dbcheck</h3>
+    <p class="plugin-name"><code data-plugin-name="dsh-dbcheck">dsh-dbcheck</code></p>
+    <p class="plugin-desc">巡检数据库的插件 dsh-dbcheck</p>
+  </div>
+  <ul class="plugin-list">
+    <li data-plugin-row="include:privacy">
+      <span class="plugin-row-title">dsh-privacy</span>
+      <code class="plugin-row-code">dsh-privacy</code>
+    </li>
+    <li data-plugin-item="official-1"><span class="plugin-item-title">官方插件</span></li>
+  </ul>
 </body></html>`
 
 export function createWorkspaceService() {
@@ -127,4 +139,16 @@ export function loadPlugin(rows = ROWS) {
 
 export function flush(window) {
   return new Promise(resolve => window.setTimeout(resolve, 60))
+}
+
+/** 只改工作区那一组开关，其余设置保持不动。 */
+export function setWorkspaces(face, patch) {
+  const settings = face.store.getSnapshot()
+  face.store.set({ ...settings, workspaces: { ...settings.workspaces, ...patch } })
+}
+
+/** 只改插件页那一组开关。 */
+export function setPlugins(face, patch) {
+  const settings = face.store.getSnapshot()
+  face.store.set({ ...settings, plugins: { ...settings.plugins, ...patch } })
 }
