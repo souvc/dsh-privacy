@@ -126,6 +126,20 @@ test('面板里有反馈入口，点了才去取二维码', async () => {
     assert.ok(image, '点了之后要显示二维码')
     assert.match(image.getAttribute('src'), /\/dsh-privacy\/contact-qr\.png$/)
     assert.match(contact.textContent, /GitHub 提 Issue/)
+
+    // 宿主接口还没起来时（刚装完没重启），退到 GitHub 的同一张图。
+    await act(async () => {
+      image.dispatchEvent(new window.Event('error'))
+    })
+    const fallback = container.querySelector('.dsp-qr')
+    assert.match(fallback.getAttribute('src'), /^https:\/\/raw\.githubusercontent\.com\/souvc\/dsh-privacy\/main\/assets\/contact-qr\.png$/)
+
+    // 两张都挂了就只留一个链接，别给个碎图标。
+    await act(async () => {
+      fallback.dispatchEvent(new window.Event('error'))
+    })
+    assert.equal(container.querySelector('.dsp-qr'), null)
+    assert.match(contact.textContent, /二维码没加载出来/)
   } finally {
     await unmount(mounted)
   }

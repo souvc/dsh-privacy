@@ -23,7 +23,7 @@ window.__ModuleLoader__.load({
      * 本文件的版本号，和 package.json 的 version 保持一致（`npm test` 会校验）。
      * 用途：宿主半片还没加载起来时，「更新」页签至少能显示当前版本。
      */
-    const PLUGIN_VERSION = '0.3.0'
+    const PLUGIN_VERSION = '0.3.1'
 
     /** 发布仓库：更新页签按 tag 重装，面板里的反馈入口也指这里。 */
     const GITHUB_REPO = 'souvc/dsh-privacy'
@@ -739,6 +739,8 @@ window.__ModuleLoader__.load({
 
       const [open, setOpen] = useState(false)
       const [showQr, setShowQr] = useState(false)
+      /** 0 = 本机服务，1 = GitHub 直连，2 = 两张都挂了。 */
+      const [qrStage, setQrStage] = useState(0)
       const [anchor, setAnchor] = useState(null)
       const rootRef = useRef(null)
       const viewport = useViewport()
@@ -971,14 +973,26 @@ window.__ModuleLoader__.load({
                     'div',
                     { className: 'dsp-contact' },
                     h('div', { className: 'dsp-list-head' }, h('span', null, '反馈与联系')),
-                    showQr
+                    showQr && qrStage < 2
                       ? h('img', {
                           className: 'dsp-qr',
-                          src: `${HOST_BASE}contact-qr.png`,
+                          src: qrStage === 0 ? `${HOST_BASE}contact-qr.png` : `https://raw.githubusercontent.com/${GITHUB_REPO}/main/assets/contact-qr.png`,
                           alt: '微信二维码：扫码加作者好友',
                           width: 168,
                           height: 168,
+                          onError: () => setQrStage(stage => stage + 1),
                         })
+                      : showQr
+                        ? h(
+                            'a',
+                            {
+                              className: 'dsp-contact-link',
+                              href: `https://github.com/${GITHUB_REPO}#反馈与联系`,
+                              target: '_blank',
+                              rel: 'noreferrer',
+                            },
+                            '二维码没加载出来，点这里去 GitHub 看',
+                          )
                       : h(
                           'button',
                           { type: 'button', className: 'dsp-qr-toggle', onClick: () => setShowQr(true) },

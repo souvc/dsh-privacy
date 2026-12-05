@@ -6,7 +6,7 @@
 > 两块互相独立：可以只遮工作区，也可以只遮插件页。只改屏幕上的显示，不动任何真实数据；关掉开关立刻逐字恢复。
 
 ```powershell
-dsh plugin add github:souvc/dsh-privacy#v0.3.0
+dsh plugin add github:souvc/dsh-privacy#v0.3.1
 ```
 
 Compatible with: dsh 0.2.x（Web GUI，已在 0.2.3-alpha.3 上验证）
@@ -72,7 +72,7 @@ Compatible with: dsh 0.2.x（Web GUI，已在 0.2.3-alpha.3 上验证）
 
 ```powershell
 # 锁版本（推荐）
-dsh plugin add github:souvc/dsh-privacy#v0.3.0
+dsh plugin add github:souvc/dsh-privacy#v0.3.1
 
 # 或跟随 main 最新提交
 dsh plugin add github:souvc/dsh-privacy#main
@@ -119,7 +119,7 @@ plugin_manager install_bundle target="D:/work/dsh-privacy"
 
 ```powershell
 # 升到指定版本
-dsh plugin add github:souvc/dsh-privacy#v0.3.0
+dsh plugin add github:souvc/dsh-privacy#v0.3.1
 
 # 或跟随 main 最新提交
 dsh plugin add github:souvc/dsh-privacy#main
