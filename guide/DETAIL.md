@@ -29,13 +29,23 @@ Switchable from the panel at any time, with a live preview underneath; both swit
 
 ## Quick start
 
-1. Install: `dsh plugin add github:souvc/dsh-privacy#v0.1.2`
+1. Install: `dsh plugin add github:souvc/dsh-privacy#v0.1.3`
 2. Refresh the page (`Ctrl+R`).
 3. "Project name masking" appears at the sidebar foot, above Settings. Open the panel.
 4. Screenshotting the sidebar? Keep "Workspace names" on. Screenshotting the plugin list? Turn on "Plugin page names" too.
 5. Pick a style and the projects, take the screenshot; switch masking off afterwards and the page restores itself.
 
 The project list in the panel shows **real names** so you can pick. Text inside inputs is never masked, so renaming and other editing keep working.
+
+## Updating
+
+Installing again is the update; there is no need to remove the old copy first:
+
+```powershell
+dsh plugin add github:souvc/dsh-privacy#v0.1.3
+```
+
+Use `dsh plugin add github:souvc/dsh-privacy#main` to follow the latest commit. Refresh the page (`Ctrl+R`) afterwards. DSH checks for new versions automatically only for official plugins and for plugins installed from an npm registry; a Git-installed plugin is updated with that command.
 
 ## Mask only what you choose
 

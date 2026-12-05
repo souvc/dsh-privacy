@@ -4,7 +4,7 @@
 > 两块互相独立：可以只遮工作区，也可以只遮插件页。只改屏幕上的显示，不动任何真实数据；关掉开关立刻逐字恢复。
 
 ```powershell
-dsh plugin add github:souvc/dsh-privacy#v0.1.2
+dsh plugin add github:souvc/dsh-privacy#v0.1.3
 ```
 
 Compatible with: dsh 0.2.x（Web GUI，已在 0.2.3-alpha.3 上验证）
@@ -41,8 +41,8 @@ Compatible with: dsh 0.2.x（Web GUI，已在 0.2.3-alpha.3 上验证）
 不用下载源码、不用 clone，`dsh plugin add` 会把仓库当 pnpm 依赖装进当前 profile：
 
 ```powershell
-    # 锁版本（推荐）
-    dsh plugin add github:souvc/dsh-privacy#v0.1.2
+# 锁版本（推荐）
+dsh plugin add github:souvc/dsh-privacy#v0.1.3
 
 # 或跟随 main 最新提交
 dsh plugin add github:souvc/dsh-privacy#main
@@ -50,8 +50,7 @@ dsh plugin add github:souvc/dsh-privacy#main
 
 也可以在 DSH 的「设置 → 插件 → 添加插件」里填同样的地址。装完刷新页面（`Ctrl+R`），侧栏底部就有「项目名遮挡」。
 
-> 换版本时先 `dsh plugin remove dsh-privacy` 再装。
-> 暂未发布到 npm；发布后可以直接 `dsh plugin add dsh-privacy`。
+> 暂未发布到 npm；发布后可以直接 `dsh plugin add dsh-privacy`。换版本见下面的[升级](#升级)。
 
 ### 方式二：克隆仓库后从本地目录安装
 
@@ -73,6 +72,23 @@ plugin_manager install_bundle target="D:/work/dsh-privacy"
 ```
 
 > 想先验证的话：`npm install && npm test`，20 个用例全绿再安装。
+
+## 升级
+
+升级就是再装一次，**不用先卸载**（`v0.1.1 → v0.1.2` 已实测原地替换，profile 里的依赖规格会一起改掉）：
+
+```powershell
+# 升到指定版本
+dsh plugin add github:souvc/dsh-privacy#v0.1.3
+
+# 或跟随 main 最新提交
+dsh plugin add github:souvc/dsh-privacy#main
+```
+
+- **怎么知道有没有新版**：点开「设置 → 插件 → 项目名遮挡」，详情页标题下面就是当前版本号；去 [Releases / Tags](https://github.com/souvc/dsh-privacy/tags) 对比一下就知道。
+- **生效方式**：装完刷新页面（`Ctrl+R`），不用重启 DSH。
+- **想退回旧版**：再 `add` 一次旧 tag，例如 `#v0.1.2`。
+- **为什么插件页没有「更新」按钮**：DSH 只对官方目录里的插件、以及从 npm registry 安装的第三方插件自动检查新版本并给出更新入口；从 Git 安装的第三方插件不做自动检查，所以升级要手动执行上面这条命令。
 
 ## 使用
 
