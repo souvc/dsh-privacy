@@ -4,7 +4,7 @@
 > 只改屏幕上的显示，不动任何真实数据；关掉开关立刻逐字恢复。
 
 ```powershell
-dsh plugin add github:souvc/dsh-privacy#v0.1.0
+dsh plugin add github:souvc/dsh-privacy#v0.1.1
 ```
 
 Compatible with: dsh 0.2.x（Web GUI，已在 0.2.3-alpha.3 上验证）
@@ -41,7 +41,7 @@ Compatible with: dsh 0.2.x（Web GUI，已在 0.2.3-alpha.3 上验证）
 
 ```powershell
 # 锁版本（推荐）
-dsh plugin add github:souvc/dsh-privacy#v0.1.0
+dsh plugin add github:souvc/dsh-privacy#v0.1.1
 
 # 或跟随 main 最新提交
 dsh plugin add github:souvc/dsh-privacy#main
@@ -111,12 +111,16 @@ dsh-privacy/
 ├── client.js           # 浏览器半片：设置存储 + 遮挡引擎 + 侧栏面板，无构建步骤
 ├── cordis.patch.yml    # bundle 插入行
 ├── icon.svg            # 插件图标
+├── locale/             # 插件列表与详情页的显示文案（en / zh）
+├── guide/              # 详情页长介绍（meta.detail 指向的 Markdown）
 ├── test/
 │   ├── helpers.mjs     # jsdom 环境 + 最小可用的 cordis 上下文
 │   ├── mask.test.mjs   # 遮挡引擎用例
 │   └── ui.test.mjs     # 侧栏按钮与面板用例
 └── package.json
 ```
+
+插件列表里显示的名字和一行介绍，来自 `locale/*.json` 的 `meta.title` / `meta.description`；详情页的长文来自 `meta.detail` 指向的 `guide/*.md`。改文案时两个语言文件一起改。
 
 ```powershell
 npm install     # 仅测试用：jsdom / react / react-dom

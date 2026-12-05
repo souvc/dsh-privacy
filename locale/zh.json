@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "项目名遮挡",
+    "description": "截图前把侧栏的工作区项目名、路径显示成星号；三种打码方式可选，只改显示，不动数据。",
+    "detail": "guide/DETAIL.zh.md"
+  }
+}

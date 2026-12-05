@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Project name masking",
+    "description": "Turns workspace project names and paths in the sidebar into asterisks before a screenshot. Three mask styles, display-only, data untouched.",
+    "detail": "guide/DETAIL.md"
+  }
+}
