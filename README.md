@@ -3,6 +3,12 @@
 > DeepSeek Harness（DSH）的「项目名遮挡」插件：截图前把侧栏里的工作区项目名、路径显示成 `*`。
 > 只改屏幕上的显示，不动任何真实数据；关掉开关立刻逐字恢复。
 
+```powershell
+dsh plugin add dsh-privacy
+```
+
+Compatible with: dsh 0.2.x（Web GUI，已在 0.2.3-alpha.3 上验证）
+
 ## 为什么做这个
 
 经常给 DSH 截图分享，侧栏的项目名容易带出客户名、仓库名或还没公开的选题。这个插件只做一件很浅的事：把**页面上已经渲染出来的文字**换成星号。
@@ -29,7 +35,23 @@
 
 插件没有构建步骤、没有运行时依赖：`client.js` 是手写的浏览器半片，`index.js` 是空的宿主半片。
 
-### 方式一：克隆仓库后从本地目录安装（推荐）
+### 方式一：输入包名（最简单）
+
+插件发布在 npm 上，包名就是 `dsh-privacy`：
+
+- 命令行：
+
+  ```powershell
+  dsh plugin add dsh-privacy
+  # 等价写法：
+  dsh plugin add npm:dsh-privacy
+  ```
+
+- 或者在 DSH 的「设置 → 插件 → 添加插件」里填 `dsh-privacy`，点「安装」。
+
+装完刷新页面（`Ctrl+R`），侧栏底部就有「项目名遮挡」。`dsh plugin add` 会转发给 profile 目录里的 `pnpm add`；要换版本就先 `dsh plugin remove dsh-privacy` 再装。
+
+### 方式二：克隆仓库后从本地目录安装
 
 ```powershell
 git clone https://github.com/souvc/dsh-privacy.git
@@ -39,13 +61,16 @@ plugin_manager install_bundle target="<克隆下来的绝对路径>"
 
 安装完成后刷新页面（`Ctrl+R`）即可在侧栏底部看到入口。
 
-### 方式二：已经在本地的目录
+改代码时推荐这种方式：仓库目录本身就是插件目录，改完 `client.js` 刷新页面即可，不用重新安装。
+
+### 方式三：直接给 GitHub 地址（或本机目录）
 
 ```powershell
+plugin_manager install_bundle target="https://github.com/souvc/dsh-privacy"
 plugin_manager install_bundle target="D:/work/dsh-privacy"
 ```
 
-> 想手工验证的话，也可以先 `npm install && npm test` 跑一遍用例，再安装。
+> 想先验证的话：`npm install && npm test`，15 个用例全绿再安装。
 
 ## 使用
 
