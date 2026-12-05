@@ -147,7 +147,8 @@ dsh-privacy/
 │   ├── helpers.mjs     # jsdom 环境 + 最小可用的 cordis 上下文
 │   ├── mask.test.mjs   # 遮挡引擎用例（工作区 / 插件页 / 两开关独立）
 │   ├── ui.test.mjs     # 侧栏按钮与面板用例
-│   └── update.test.mjs # 更新页签用例（版本比较、安装入口、失败提示）
+│   ├── update.test.mjs # 更新页签用例（版本比较、安装入口、失败提示）
+│   └── host.test.mjs   # 宿主接口用例（版本号比较、缓存、出错兜底）
 └── package.json
 ```
 
@@ -155,7 +156,7 @@ dsh-privacy/
 
 ```powershell
 npm install     # 仅测试用：jsdom / react / react-dom
-npm test        # node --test，当前 25 个用例
+npm test        # node --test，当前 32 个用例
 ```
 
 改完 `client.js` 后刷新页面即可生效（没有运行 `pnpm run dev:web` 时不会热更新）。
