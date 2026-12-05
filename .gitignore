@@ -1,0 +1,28 @@
+# ä¾èµ–
+node_modules/
+
+# æ—¥å¿—ä¸è°ƒè¯•äº§ç‰©
+*.log
+npm-debug.log*
+pnpm-debug.log*
+yarn-error.log*
+
+# æµ‹è¯•ä¸è¦†ç›–ç‡
+coverage/
+.nyc_output/
+*.tmp
+
+# ç¼–è¾‘å™¨ä¸ç³»ç»Ÿæ–‡ä»¶
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# æœ¬åœ°ä¸ªäººé…ç½®
+.env
+.env.*
+!.env.example
+
+# ±¾µØËøÎÄ¼ş£¨Ê×´Î npm install Éú³É£¬²»Èë¿â£©
+package-lock.json

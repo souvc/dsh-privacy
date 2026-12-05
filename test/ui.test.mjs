@@ -1,0 +1,183 @@
+/**
+ * 侧栏按钮与设置面板的渲染测试。
+ */
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import React from 'react'
+import { loadPlugin, flush } from './helpers.mjs'
+
+const { dom, window, registration, face } = loadPlugin()
+
+// react-dom 需要这些全局对象，必须在 import 之前准备好。
+globalThis.window = window
+globalThis.document = window.document
+Object.defineProperty(globalThis, 'navigator', { value: window.navigator, configurable: true })
+for (const name of [
+  'HTMLElement',
+  'Element',
+  'Node',
+  'SVGElement',
+  'Event',
+  'MouseEvent',
+  'MutationObserver',
+  'getComputedStyle',
+  'requestAnimationFrame',
+  'cancelAnimationFrame',
+]) {
+  globalThis[name] = window[name]
+}
+globalThis.IS_REACT_ACT_ENVIRONMENT = true
+
+const { createRoot } = await import('react-dom/client')
+const act = React.act
+
+const DEFAULTS = { enabled: true, all: true, ids: [], mode: 'fixed', stars: 6, keep: 4 }
+const Component = registration.component
+
+async function mount() {
+  const container = document.createElement('div')
+  document.body.appendChild(container)
+  const root = createRoot(container)
+  await act(async () => {
+    root.render(React.createElement(Component, { wide: true, store: face.store, feed: face.feed }))
+  })
+  await flush(window)
+  return { container, root }
+}
+
+async function unmount(mounted) {
+  await act(async () => {
+    mounted.root.unmount()
+  })
+  mounted.container.remove()
+}
+
+test.after(() => {
+  dom.window.close()
+})
+
+test('侧栏按钮打开面板、勾选项目写回设置', async () => {
+  face.store.set(DEFAULTS)
+  const mounted = await mount()
+  const { container } = mounted
+  try {
+    const button = container.querySelector('.dsp-action')
+    assert.ok(button, '侧栏按钮应渲染')
+    assert.match(button.textContent, /项目名遮挡/)
+    assert.match(button.textContent, /2\/2/)
+    assert.equal(container.querySelector('.dsp-panel'), null)
+
+    await act(async () => {
+      button.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+    })
+    const panel = container.querySelector('.dsp-panel')
+    assert.ok(panel, '点击后应打开设置面板')
+
+    // 面板里必须显示真实项目名，否则没法挑选。
+    const names = [...panel.querySelectorAll('.dsp-item-title')].map(node => node.textContent)
+    assert.deepEqual(names, ['alpha-secret', 'beta-open'])
+
+    const boxes = [...panel.querySelectorAll('.dsp-item input')]
+    await act(async () => {
+      boxes[1].click()
+    })
+    const settings = face.store.getSnapshot()
+    assert.equal(settings.all, false)
+    assert.deepEqual([...settings.ids], ['ws-alpha'])
+    assert.match(container.querySelector('.dsp-count').textContent, /1\/2/)
+
+    // 取消勾选后，被取消的项目立刻恢复原文。
+    await flush(window)
+    const titles = [...window.document.querySelectorAll('.sidebar .title')].map(node => node.textContent)
+    assert.deepEqual(titles, ['******', 'beta-open'])
+  } finally {
+    await unmount(mounted)
+  }
+})
+
+test('面板开关可以整体关闭遮挡', async () => {
+  face.store.set(DEFAULTS)
+  const mounted = await mount()
+  const { container } = mounted
+  try {
+    await act(async () => {
+      container.querySelector('.dsp-action').dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+    })
+    const toggle = container.querySelector('.dsp-switch input')
+    await act(async () => {
+      toggle.click()
+    })
+    assert.equal(face.store.getSnapshot().enabled, false)
+    assert.match(container.querySelector('.dsp-count').textContent, /关/)
+  } finally {
+    await unmount(mounted)
+  }
+})
+
+test('「全部」「清空」按钮切换选择范围', async () => {
+  face.store.set({ ...DEFAULTS, all: false, ids: [] })
+  const mounted = await mount()
+  const { container } = mounted
+  try {
+    await act(async () => {
+      container.querySelector('.dsp-action').dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+    })
+    const links = [...container.querySelectorAll('.dsp-link')]
+    assert.deepEqual(links.map(node => node.textContent), ['全部', '清空'])
+    await act(async () => {
+      links[0].click()
+    })
+    assert.equal(face.store.getSnapshot().all, true)
+    await act(async () => {
+      links[1].click()
+    })
+    const settings = face.store.getSnapshot()
+    assert.equal(settings.all, false)
+    assert.deepEqual([...settings.ids], [])
+  } finally {
+    await unmount(mounted)
+  }
+})
+
+test('面板可以切换遮挡方式并调整数量', async () => {
+  face.store.set(DEFAULTS)
+  const mounted = await mount()
+  const { container } = mounted
+  try {
+    await act(async () => {
+      container.querySelector('.dsp-action').dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+    })
+
+    const radios = [...container.querySelectorAll('.dsp-mode input')]
+    assert.deepEqual(radios.map(node => node.value), ['auto', 'fixed', 'prefix'])
+    assert.equal(radios[1].checked, true, '默认选中固定长度')
+
+    // 固定长度下可调星号数量。
+    const stars = container.querySelectorAll('.dsp-step')
+    await act(async () => {
+      stars[1].click()
+    })
+    assert.equal(face.store.getSnapshot().stars, 7)
+
+    // 跟随长度不需要数量输入。
+    await act(async () => {
+      radios[0].click()
+    })
+    assert.equal(face.store.getSnapshot().mode, 'auto')
+    assert.equal(container.querySelector('.dsp-field'), null)
+
+    // 保留前缀可以调保留几个字符，预览同步刷新。
+    await act(async () => {
+      radios[2].click()
+    })
+    assert.equal(face.store.getSnapshot().mode, 'prefix')
+    const keepSteps = container.querySelectorAll('.dsp-step')
+    await act(async () => {
+      keepSteps[1].click()
+    })
+    assert.equal(face.store.getSnapshot().keep, 5)
+    assert.equal(container.querySelector('.dsp-preview-text').textContent, 'alpha' + '*'.repeat(7))
+  } finally {
+    await unmount(mounted)
+  }
+})

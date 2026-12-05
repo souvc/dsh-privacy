@@ -1,0 +1,861 @@
+/**
+ * 项目名遮挡 · 浏览器半片。
+ *
+ * 目的：截图时把侧栏里工作区的项目名显示成 `*`，避免项目名外泄。
+ * 原则：只改「显示」，不改数据、不接管内置组件；关掉开关立刻恢复原文。
+ *
+ * 位置：侧栏底部（设置上方）多一个按钮，点开选择要遮挡哪些项目，以及遮挡方式。
+ */
+
+window.__ModuleLoader__.load({
+  id: 'dsh-privacy',
+  factory(require) {
+    const React = require('react')
+    const h = React.createElement
+    const { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } = React
+
+    /** 设置项的存储位置：cookie 按主机名保存，换端口也不会丢。 */
+    const STORAGE_KEY = 'dsh-privacy:settings:v1'
+    const COOKIE_KEY = 'dsh_privacy'
+
+    /** 默认：开启遮挡，覆盖全部项目，固定 6 个星号。装好后截图即可用。 */
+    const DEFAULTS = { enabled: true, all: true, ids: [], mode: 'fixed', stars: 6, keep: 4 }
+    /** 遮挡方式：跟随长度 / 固定长度 / 保留前缀。 */
+    const MODES = ['auto', 'fixed', 'prefix']
+    const MODE_OPTIONS = Object.freeze([
+      { value: 'auto', label: '跟随长度', hint: '星号数与原名等长' },
+      { value: 'fixed', label: '固定长度', hint: '固定数量的星号' },
+      { value: 'prefix', label: '保留前缀', hint: '前几个字符照常显示' },
+    ])
+    const STARS_MIN = 3
+    const STARS_MAX = 24
+    const KEEP_MIN = 1
+    const KEEP_MAX = 12
+    /** 无论原文多短，替换出来的星号都不少于这个数。 */
+    const MASK_FLOOR = 3
+    /** 标题太短（1~2 个字符）会大量误伤无关文字，不参与遮挡。 */
+    const MIN_TARGET = 3
+
+    /** 不参与遮挡的区域：可编辑控件，以及本插件自己渲染的界面。 */
+    const SKIP_SELECTOR =
+      'input, textarea, select, option, script, style, noscript, [contenteditable], [data-dsh-privacy-ui]'
+
+    const EMPTY_WORKSPACES = Object.freeze({
+      items: [],
+      archivedSessionIds: [],
+      pinnedSessionIds: [],
+      state: 'idle',
+      phase: 'pending',
+      error: null,
+    })
+
+    // ------------------------------------------------------------------ 设置
+
+    function clamp(value, minimum, maximum) {
+      return Math.min(Math.max(value, minimum), maximum)
+    }
+
+    function sanitize(raw) {
+      const source = raw !== null && typeof raw === 'object' ? raw : {}
+      const stars = Number(source.stars)
+      const keep = Number(source.keep)
+      const ids = Array.isArray(source.ids)
+        ? source.ids.filter(id => typeof id === 'string' && id !== '')
+        : []
+      const mode = MODES.includes(source.mode) ? source.mode : DEFAULTS.mode
+      return {
+        enabled: source.enabled !== false,
+        all: source.all !== false,
+        ids: [...new Set(ids)],
+        mode,
+        stars: Number.isFinite(stars) ? clamp(Math.round(stars), STARS_MIN, STARS_MAX) : DEFAULTS.stars,
+        keep: Number.isFinite(keep) ? clamp(Math.round(keep), KEEP_MIN, KEEP_MAX) : DEFAULTS.keep,
+      }
+    }
+
+    function readCookie(name) {
+      const entries = String(document.cookie ?? '').split(';')
+      for (const entry of entries) {
+        const [key, ...rest] = entry.trim().split('=')
+        if (key === name) return rest.join('=')
+      }
+      return null
+    }
+
+    function parseSettings(text) {
+      if (text === null || text === '') return null
+      try {
+        return sanitize(JSON.parse(decodeURIComponent(text)))
+      } catch {
+        return null
+      }
+    }
+
+    function readSettings() {
+      const fromCookie = parseSettings(readCookie(COOKIE_KEY))
+      if (fromCookie !== null) return fromCookie
+      try {
+        return parseSettings(window.localStorage?.getItem(STORAGE_KEY)) ?? sanitize(null)
+      } catch {
+        return sanitize(null)
+      }
+    }
+
+    function writeSettings(value) {
+      const text = JSON.stringify(value)
+      const cookieValue = encodeURIComponent(text)
+      // cookie 单值上限约 4KB，超了就不写，避免把设置写坏。
+      if (cookieValue.length <= 3000) {
+        try {
+          document.cookie = `${COOKIE_KEY}=${cookieValue}; path=/; max-age=31536000; SameSite=Lax`
+        } catch {
+          // 某些环境禁用 cookie，忽略。
+        }
+      }
+      try {
+        window.localStorage?.setItem(STORAGE_KEY, text)
+      } catch {
+        // 存储不可用时设置只在本次会话内有效。
+      }
+    }
+
+    function createSettingsStore() {
+      let value = readSettings()
+      const listeners = new Set()
+      return {
+        getSnapshot: () => value,
+        subscribe(listener) {
+          listeners.add(listener)
+          return () => {
+            listeners.delete(listener)
+          }
+        },
+        set(next) {
+          value = sanitize(next)
+          writeSettings(value)
+          for (const listener of [...listeners]) listener()
+        },
+      }
+    }
+
+    // ------------------------------------------------------- 工作区列表（只读）
+
+    /** 把 `workspaces.list` 包成 React 能订阅的快照源。 */
+    function createWorkspaceFeed() {
+      let source = null
+      let snapshot = EMPTY_WORKSPACES
+      const listeners = new Set()
+
+      const emit = () => {
+        try {
+          snapshot = source !== null ? source.getSnapshot() : EMPTY_WORKSPACES
+        } catch {
+          snapshot = EMPTY_WORKSPACES
+        }
+        for (const listener of [...listeners]) listener()
+      }
+
+      return {
+        bind(next) {
+          if (source === next) return () => {}
+          source = next
+          emit()
+          if (source === null) return () => {}
+          const stop = source.subscribe(emit)
+          return () => {
+            if (typeof stop === 'function') stop()
+            if (source === next) source = null
+          }
+        },
+        getSnapshot: () => snapshot,
+        subscribe(listener) {
+          listeners.add(listener)
+          return () => {
+            listeners.delete(listener)
+          }
+        },
+      }
+    }
+
+    // ------------------------------------------------------------------ 遮挡器
+
+    function escapeRegExp(value) {
+      return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    }
+
+    function workspaceTexts(row) {
+      const texts = []
+      if (typeof row.title === 'string' && row.title.trim() !== '') texts.push(row.title.trim())
+      if (typeof row.path === 'string' && row.path.trim() !== '') {
+        const path = row.path.trim()
+        texts.push(path)
+        // Windows 路径在同一行里可能以 / 形式出现。
+        if (path.includes('\\')) texts.push(path.replace(/\\/g, '/'))
+      }
+      return texts
+    }
+
+    /**
+     * 把一段原文换成显示用的替身。
+     *
+     * - fixed：固定星号数量，面板里可选 3~24；
+     * - auto：星号数量等于原文长度，版面宽度不变；
+     * - prefix：保留前 keep 个字符，其余打星号并补齐到原文长度。
+     */
+    function maskText(text, settings) {
+      const source = String(text)
+      if (source === '') return source
+      if (settings.mode === 'auto') return '*'.repeat(Math.max(MASK_FLOOR, source.length))
+      if (settings.mode === 'prefix') {
+        const keep = clamp(settings.keep, 0, Math.max(0, source.length - 1))
+        const stars = Math.max(MASK_FLOOR, source.length - keep)
+        return source.slice(0, keep) + '*'.repeat(stars)
+      }
+      return '*'.repeat(settings.stars)
+    }
+
+    /**
+     * 在 DOM 文本层做替换。
+     *
+     * 只替换文本节点：不改属性、不改 DOM 结构、不改数据，因此对原有功能没有影响，
+     * 关掉开关时按 WeakMap 里记录的原文逐字恢复。
+     */
+    function createMasker(options) {
+      const store = options.store
+      const readRows = options.readRows
+      const doc = document
+
+      const originals = new WeakMap()
+      const written = new WeakMap()
+      const touched = new Set()
+
+      let patterns = []
+      let running = false
+      let observer = null
+      let frame = 0
+      let pending = []
+      let queued = new Set()
+
+      const requestFrame =
+        typeof window.requestAnimationFrame === 'function'
+          ? callback => window.requestAnimationFrame(callback)
+          : callback => window.setTimeout(callback, 16)
+      const cancelFrame =
+        typeof window.cancelAnimationFrame === 'function'
+          ? handle => window.cancelAnimationFrame(handle)
+          : handle => window.clearTimeout(handle)
+
+      function selectedRows() {
+        const settings = store.getSnapshot()
+        const rows = readRows()
+        if (settings.all) return rows
+        return rows.filter(row => settings.ids.includes(row.workspaceId))
+      }
+
+      function rebuildPatterns() {
+        const settings = store.getSnapshot()
+        if (!settings.enabled) {
+          patterns = []
+          return
+        }
+        const texts = new Set()
+        for (const row of selectedRows()) {
+          for (const text of workspaceTexts(row)) {
+            if (text.length >= MIN_TARGET) texts.add(text)
+          }
+        }
+        // 长的先替换，避免 「a」先吃掉 「project-a」 的一部分。
+        patterns = [...texts]
+          .sort((left, right) => right.length - left.length)
+          .map(text => new RegExp(escapeRegExp(text), 'gi'))
+      }
+
+      function applyPatterns(base) {
+        const settings = store.getSnapshot()
+        let next = base
+        for (const pattern of patterns) next = next.replace(pattern, matched => maskText(matched, settings))
+        return next
+      }
+
+      function isSkipped(node) {
+        const parent = node.parentElement
+        if (parent === null) return true
+        return parent.closest(SKIP_SELECTOR) !== null
+      }
+
+      function maskNode(node) {
+        const current = node.nodeValue
+        if (current === null || current === '') return false
+        if (isSkipped(node)) return false
+
+        const original = originals.get(node)
+        // 文本被 React 重新写回原文时，以新文本作为新的「原文」。
+        const base = original !== undefined && current === written.get(node) ? original : current
+        const next = applyPatterns(base)
+
+        if (next === base) {
+          if (original !== undefined) {
+            if (node.nodeValue === written.get(node)) node.nodeValue = base
+            originals.delete(node)
+            written.delete(node)
+            touched.delete(node)
+          }
+          return false
+        }
+
+        originals.set(node, base)
+        written.set(node, next)
+        touched.add(node)
+        if (node.nodeValue !== next) node.nodeValue = next
+        return true
+      }
+
+      function collect(root, out) {
+        if (root === null || root === undefined) return out
+        if (root.nodeType === 3) {
+          if (root.nodeValue !== null && root.nodeValue.trim() !== '') out.push(root)
+          return out
+        }
+        if (root.nodeType !== 1 && root.nodeType !== 9 && root.nodeType !== 11) return out
+        const walker = doc.createTreeWalker(root, window.NodeFilter.SHOW_TEXT, {
+          acceptNode(node) {
+            return node.nodeValue !== null && node.nodeValue.trim() !== ''
+              ? window.NodeFilter.FILTER_ACCEPT
+              : window.NodeFilter.FILTER_REJECT
+          },
+        })
+        for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) out.push(node)
+        return out
+      }
+
+      function maskTree(root) {
+        const nodes = collect(root, [])
+        for (const node of nodes) maskNode(node)
+        for (const node of touched) {
+          if (!node.isConnected) {
+            originals.delete(node)
+            written.delete(node)
+            touched.delete(node)
+          }
+        }
+      }
+
+      function enqueue(root) {
+        if (root === null || root === undefined) return
+        if (root.nodeType === 3) {
+          if (queued.has(root)) return
+          if (root.nodeValue === null || root.nodeValue.trim() === '') return
+          // 我们自己写进去的文本不再处理，否则会自激。
+          if (written.get(root) === root.nodeValue) return
+          queued.add(root)
+          pending.push(root)
+          return
+        }
+        for (const node of collect(root, [])) enqueue(node)
+      }
+
+      function flush() {
+        frame = 0
+        if (!running) return
+        const batch = pending
+        pending = []
+        queued = new Set()
+        for (const node of batch) {
+          if (node.isConnected) maskNode(node)
+        }
+      }
+
+      function scheduleFlush() {
+        if (frame !== 0) return
+        frame = requestFrame(flush)
+      }
+
+      function onMutations(records) {
+        if (!running) return
+        let dirty = false
+        for (const record of records) {
+          if (record.type === 'characterData') {
+            enqueue(record.target)
+            dirty = true
+            continue
+          }
+          for (const node of record.addedNodes) {
+            enqueue(node)
+            dirty = true
+          }
+        }
+        if (dirty && pending.length !== 0) scheduleFlush()
+      }
+
+      return {
+        start() {
+          if (running) return
+          const body = doc.body
+          if (body === null) return
+          running = true
+          rebuildPatterns()
+          maskTree(body)
+          observer = new window.MutationObserver(records => onMutations(records))
+          observer.observe(body, { childList: true, subtree: true, characterData: true })
+        },
+        stop() {
+          if (!running) return
+          running = false
+          if (observer !== null) {
+            observer.disconnect()
+            observer = null
+          }
+          if (frame !== 0) {
+            cancelFrame(frame)
+            frame = 0
+          }
+          pending = []
+          queued = new Set()
+          for (const node of [...touched]) {
+            if (node.nodeValue === written.get(node)) {
+              const original = originals.get(node)
+              if (original !== undefined) node.nodeValue = original
+            }
+            originals.delete(node)
+            written.delete(node)
+            touched.delete(node)
+          }
+        },
+        /** 设置或工作区列表变化后重算，并把已经显示出来的文本就地修正。 */
+        refresh() {
+          rebuildPatterns()
+          if (!running) return
+          maskTree(doc.body)
+          scheduleFlush()
+        },
+      }
+    }
+
+    // ------------------------------------------------------------------ 样式
+
+    const CSS = `
+      .dsp-layer { position: relative; flex: none; display: flex; align-items: center; width: 100%; height: 42px; margin: 8px 0 0; }
+      .dsp-layer.dsp-rail { width: 36px; height: 36px; margin: 0; }
+      .dsp-actions { display: flex; align-items: center; width: 100%; }
+      .dsp-action { display: inline-flex; align-items: center; gap: 8px; width: calc(100% + 4px); height: 42px; margin: 0 -2px; padding: 0 10px 0 8px; border: none; border-radius: 12px; background: transparent; color: var(--dsw-alias-label-primary); font-family: inherit; font-size: 14px; line-height: 1; text-align: left; cursor: pointer; overflow: hidden; }
+      .dsp-action:hover { background: var(--dsw-alias-interactive-bg-hover, rgba(127, 127, 127, 0.12)); }
+      .dsp-action[data-on] svg { color: var(--dsw-alias-brand-primary, currentColor); }
+      .dsp-rail .dsp-action { justify-content: center; gap: 0; width: 36px; height: 36px; padding: 0; border-radius: 50%; }
+      .dsp-label { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+      .dsp-count { flex: none; margin-left: auto; color: var(--dsw-alias-label-tertiary, var(--dsw-alias-label-secondary)); font-size: 12px; line-height: 16px; font-variant-numeric: tabular-nums; }
+      .dsp-icon { flex: none; display: block; width: 18px; height: 18px; }
+      .dsp-panel { position: fixed; z-index: 30; display: flex; flex-direction: column; width: 336px; max-width: calc(100vw - 24px); max-height: 60vh; border: 1px solid var(--dsw-alias-border-l1); border-radius: 12px; background: var(--dsw-specific-menu, var(--dsw-alias-bg-overlay, var(--dsw-alias-bg-layer-1))); backdrop-filter: var(--dsw-menu-backdrop-filter, none); box-shadow: var(--dsw-elevation-prominent, 0 12px 32px rgba(0, 0, 0, 0.18)); color: var(--dsw-alias-label-primary); overflow: hidden; }
+      .dsp-header { flex: none; display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; padding: 12px 12px 8px; }
+      .dsp-title { font-size: 14px; font-weight: 500; line-height: 20px; }
+      .dsp-subtitle { margin-top: 2px; color: var(--dsw-alias-label-tertiary, var(--dsw-alias-label-secondary)); font-size: 12px; line-height: 18px; }
+      .dsp-close { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; border: none; border-radius: 6px; background: transparent; color: var(--dsw-alias-label-tertiary, var(--dsw-alias-label-secondary)); cursor: pointer; }
+      .dsp-close:hover { background: var(--dsw-alias-interactive-bg-hover, rgba(127, 127, 127, 0.12)); }
+      .dsp-body { flex: 1; min-height: 0; overflow-y: auto; padding: 0 12px 12px; }
+      .dsp-switch { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--dsw-alias-border-l4); border-bottom: 1px solid var(--dsw-alias-border-l4); font-size: 13px; line-height: 20px; cursor: pointer; }
+      .dsp-switch input { flex: none; margin: 0; }
+      .dsp-switch-hint { margin-left: auto; color: var(--dsw-alias-label-tertiary, var(--dsw-alias-label-secondary)); font-size: 12px; }
+      .dsp-modes { display: flex; flex-direction: column; gap: 2px; margin: 10px 0 0; }
+      .dsp-mode { display: flex; align-items: center; gap: 8px; padding: 6px; border-radius: 8px; font-size: 13px; line-height: 20px; cursor: pointer; }
+      .dsp-mode:hover { background: var(--dsw-alias-interactive-bg-hover, rgba(127, 127, 127, 0.12)); }
+      .dsp-mode input { flex: none; margin: 0; }
+      .dsp-mode-label { flex: none; }
+      .dsp-mode-hint { margin-left: auto; color: var(--dsw-alias-label-tertiary, var(--dsw-alias-label-secondary)); font-size: 11px; line-height: 16px; text-align: right; }
+      .dsp-field { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 8px 0 0; padding: 0 6px; font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-secondary); }
+      .dsp-stepper { display: inline-flex; align-items: center; gap: 2px; }
+      .dsp-step { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0; border: 1px solid var(--dsw-alias-border-l1); border-radius: 6px; background: transparent; color: var(--dsw-alias-label-primary); font-family: inherit; font-size: 13px; line-height: 1; cursor: pointer; }
+      .dsp-step:hover:not(:disabled) { background: var(--dsw-alias-interactive-bg-hover, rgba(127, 127, 127, 0.12)); }
+      .dsp-step:disabled { opacity: 0.4; cursor: default; }
+      .dsp-step-value { min-width: 24px; text-align: center; color: var(--dsw-alias-label-primary); font-size: 13px; font-variant-numeric: tabular-nums; }
+      .dsp-preview { margin: 8px 0 0; padding: 6px 8px; border-radius: 8px; background: var(--dsw-alias-bg-layer-2, rgba(127, 127, 127, 0.08)); color: var(--dsw-alias-label-secondary); font-size: 11px; line-height: 16px; display: flex; align-items: baseline; gap: 6px; }
+      .dsp-preview-label { flex: none; }
+      .dsp-preview-text { min-width: 0; color: var(--dsw-alias-label-primary); font-family: var(--dsh-font-mono, monospace); font-size: 12px; overflow-wrap: anywhere; }
+      .dsp-list-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 12px 0 6px; color: var(--dsw-alias-label-tertiary, var(--dsw-alias-label-secondary)); font-size: 12px; line-height: 18px; }
+      .dsp-list-actions { display: inline-flex; gap: 4px; }
+      .dsp-link { padding: 2px 6px; border: none; border-radius: 6px; background: transparent; color: var(--dsw-alias-brand-primary, inherit); font-family: inherit; font-size: 12px; line-height: 18px; cursor: pointer; }
+      .dsp-link:hover { background: var(--dsw-alias-interactive-bg-hover, rgba(127, 127, 127, 0.12)); }
+      .dsp-list { margin: 0; padding: 0; list-style: none; }
+      .dsp-item { display: flex; }
+      .dsp-item-label { display: flex; align-items: flex-start; gap: 8px; width: 100%; padding: 6px 4px; border-radius: 8px; cursor: pointer; }
+      .dsp-item-label:hover { background: var(--dsw-alias-interactive-bg-hover, rgba(127, 127, 127, 0.12)); }
+      .dsp-item-label input { flex: none; margin: 2px 0 0; }
+      .dsp-item-text { min-width: 0; display: flex; flex-direction: column; }
+      .dsp-item-title { overflow: hidden; font-size: 13px; line-height: 20px; white-space: nowrap; text-overflow: ellipsis; }
+      .dsp-item-path { overflow: hidden; color: var(--dsw-alias-label-tertiary, var(--dsw-alias-label-secondary)); font-family: var(--dsh-font-mono, monospace); font-size: 11px; line-height: 16px; white-space: nowrap; text-overflow: ellipsis; }
+      .dsp-empty { margin: 12px 0; color: var(--dsw-alias-label-tertiary, var(--dsw-alias-label-secondary)); font-size: 12px; line-height: 18px; }
+      .dsp-foot { flex: none; padding: 8px 12px 10px; border-top: 1px solid var(--dsw-alias-border-l4); color: var(--dsw-alias-label-caption, var(--dsw-alias-label-tertiary)); font-size: 11px; line-height: 16px; }
+    `
+
+    // ------------------------------------------------------------- 小图标/小工具
+
+    function IconEyeOff() {
+      return h(
+        'svg',
+        {
+          className: 'dsp-icon',
+          viewBox: '0 0 24 24',
+          fill: 'none',
+          stroke: 'currentColor',
+          strokeWidth: 1.8,
+          strokeLinecap: 'round',
+          strokeLinejoin: 'round',
+          'aria-hidden': true,
+        },
+        h('path', { d: 'M2.6 12S6.4 6 12 6s9.4 6 9.4 6-3.8 6-9.4 6-9.4-6-9.4-6Z' }),
+        h('circle', { cx: 12, cy: 12, r: 2.6 }),
+        h('path', { d: 'm4 20 16-16' }),
+      )
+    }
+
+    function IconClose() {
+      return h(
+        'svg',
+        {
+          className: 'dsp-icon',
+          viewBox: '0 0 24 24',
+          fill: 'none',
+          stroke: 'currentColor',
+          strokeWidth: 1.8,
+          strokeLinecap: 'round',
+          'aria-hidden': true,
+        },
+        h('path', { d: 'm6 6 12 12M18 6 6 18' }),
+      )
+    }
+
+    function pathBasename(path) {
+      const parts = String(path).split(/[\\/]/).filter(part => part !== '')
+      return parts.length === 0 ? path : parts[parts.length - 1]
+    }
+
+    /** 数字步进器：面板里调「星号数量」或「保留字符数」。 */
+    function MaskStepper(props) {
+      const { label, value, min, max, onChange } = props
+      return h(
+        'div',
+        { className: 'dsp-field' },
+        h('span', { className: 'dsp-field-label' }, label),
+        h(
+          'div',
+          { className: 'dsp-stepper' },
+          h(
+            'button',
+            {
+              type: 'button',
+              className: 'dsp-step',
+              disabled: value <= min,
+              'aria-label': `${label}减一`,
+              onClick: () => onChange(clamp(value - 1, min, max)),
+            },
+            '−',
+          ),
+          h('span', { className: 'dsp-step-value' }, String(value)),
+          h(
+            'button',
+            {
+              type: 'button',
+              className: 'dsp-step',
+              disabled: value >= max,
+              'aria-label': `${label}加一`,
+              onClick: () => onChange(clamp(value + 1, min, max)),
+            },
+            '+',
+          ),
+        ),
+      )
+    }
+
+    function useViewport() {
+      const [size, setSize] = useState(() => ({ width: window.innerWidth, height: window.innerHeight }))
+      useEffect(() => {
+        const read = () => setSize({ width: window.innerWidth, height: window.innerHeight })
+        window.addEventListener('resize', read)
+        window.visualViewport?.addEventListener('resize', read)
+        return () => {
+          window.removeEventListener('resize', read)
+          window.visualViewport?.removeEventListener('resize', read)
+        }
+      }, [])
+      return size
+    }
+
+    function useDismiss(rootRef, open, close) {
+      useEffect(() => {
+        if (!open) return
+        const onPointerDown = event => {
+          const root = rootRef.current
+          if (root === null || root === undefined) return
+          const target = event.target
+          if (target instanceof window.Node && root.contains(target)) return
+          close()
+        }
+        const onKeyDown = event => {
+          if (event.key === 'Escape') close()
+        }
+        window.document.addEventListener('pointerdown', onPointerDown, true)
+        window.document.addEventListener('keydown', onKeyDown, true)
+        return () => {
+          window.document.removeEventListener('pointerdown', onPointerDown, true)
+          window.document.removeEventListener('keydown', onKeyDown, true)
+        }
+      }, [open, rootRef, close])
+    }
+
+    // ----------------------------------------------------------- 侧栏底部按钮
+
+    function PrivacyFooterAction(props) {
+      const { wide = true, store, feed } = props
+      const settings = useSyncExternalStore(store.subscribe, store.getSnapshot)
+      const snapshot = useSyncExternalStore(feed.subscribe, feed.getSnapshot)
+      const rows = Array.isArray(snapshot.items) ? snapshot.items : []
+
+      const [open, setOpen] = useState(false)
+      const [anchor, setAnchor] = useState(null)
+      const rootRef = useRef(null)
+      const viewport = useViewport()
+
+      useLayoutEffect(() => {
+        if (!open) return
+        const rect = rootRef.current?.getBoundingClientRect()
+        if (rect === undefined || rect === null) return
+        const width = 336
+        setAnchor({
+          left: Math.max(8, Math.min(rect.left, window.innerWidth - width - 8)),
+          bottom: window.innerHeight - rect.top + 8,
+        })
+      }, [open, viewport])
+
+      const closePanel = () => setOpen(false)
+      useDismiss(rootRef, open, closePanel)
+
+      const isSelected = workspaceId => settings.all || settings.ids.includes(workspaceId)
+      const selectedCount = settings.all ? rows.length : rows.filter(row => settings.ids.includes(row.workspaceId)).length
+      const countText = settings.enabled ? `${selectedCount}/${rows.length}` : '关'
+      const sample = rows.length === 0 ? '' : rows[0].title || pathBasename(rows[0].path)
+
+      const toggleProject = workspaceId => {
+        if (settings.all) {
+          const ids = rows.filter(row => row.workspaceId !== workspaceId).map(row => row.workspaceId)
+          store.set({ ...settings, all: false, ids })
+          return
+        }
+        const ids = settings.ids.includes(workspaceId)
+          ? settings.ids.filter(id => id !== workspaceId)
+          : [...settings.ids, workspaceId]
+        store.set({ ...settings, all: ids.length === rows.length && rows.length !== 0, ids })
+      }
+
+      const setAll = on => {
+        store.set({ ...settings, all: on, ids: [] })
+      }
+
+      return h(
+        React.Fragment,
+        null,
+        h('style', { key: 'style' }, CSS),
+        h(
+          'div',
+          {
+            ref: rootRef,
+            className: wide ? 'dsp-layer' : 'dsp-layer dsp-rail',
+            'data-dsh-privacy-ui': '',
+          },
+          h(
+            'div',
+            { className: 'dsp-actions' },
+            h(
+              'button',
+              {
+                type: 'button',
+                className: 'dsp-action',
+                'data-on': settings.enabled ? '' : undefined,
+                'aria-expanded': open ? 'true' : 'false',
+                'aria-label': settings.enabled
+                  ? `项目名遮挡：已遮挡 ${selectedCount} 个项目`
+                  : '项目名遮挡：已关闭',
+                title: settings.enabled ? '项目名遮挡已开启，点击选择项目' : '项目名遮挡已关闭，点击开启',
+                onClick: () => setOpen(value => !value),
+              },
+              h(IconEyeOff),
+              wide ? h('span', { className: 'dsp-label' }, '项目名遮挡') : null,
+              wide ? h('span', { className: 'dsp-count' }, countText) : null,
+            ),
+          ),
+          open
+            ? h(
+                'div',
+                {
+                  className: 'dsp-panel',
+                  role: 'dialog',
+                  'aria-label': '项目名遮挡设置',
+                  'data-dsh-privacy-ui': '',
+                  style: anchor !== null ? { left: `${anchor.left}px`, bottom: `${anchor.bottom}px` } : { visibility: 'hidden' },
+                },
+                h(
+                  'div',
+                  { className: 'dsp-header' },
+                  h(
+                    'div',
+                    null,
+                    h('div', { className: 'dsp-title' }, '项目名遮挡'),
+                    h('div', { className: 'dsp-subtitle' }, '截图时把项目名显示成 *，只改显示'),
+                  ),
+                  h('button', { type: 'button', className: 'dsp-close', 'aria-label': '关闭', onClick: closePanel }, h(IconClose)),
+                ),
+                h(
+                  'div',
+                  { className: 'dsp-body' },
+                  h(
+                    'label',
+                    { className: 'dsp-switch' },
+                    h('input', {
+                      type: 'checkbox',
+                      checked: settings.enabled,
+                      onChange: event => store.set({ ...settings, enabled: event.target.checked }),
+                    }),
+                    h('span', null, '开启遮挡'),
+                    h('span', { className: 'dsp-switch-hint' }, settings.enabled ? '已开启' : '已关闭'),
+                  ),
+                  h(
+                    'div',
+                    { className: 'dsp-modes', role: 'radiogroup', 'aria-label': '遮挡方式' },
+                    MODE_OPTIONS.map(option =>
+                      h(
+                        'label',
+                        {
+                          key: option.value,
+                          className: settings.mode === option.value ? 'dsp-mode dsp-mode-on' : 'dsp-mode',
+                        },
+                        h('input', {
+                          type: 'radio',
+                          name: 'dsp-mode',
+                          value: option.value,
+                          checked: settings.mode === option.value,
+                          onChange: () => store.set({ ...settings, mode: option.value }),
+                        }),
+                        h('span', { className: 'dsp-mode-label' }, option.label),
+                        h('span', { className: 'dsp-mode-hint' }, option.hint),
+                      ),
+                    ),
+                  ),
+                  settings.mode === 'fixed'
+                    ? h(MaskStepper, {
+                        label: '星号数量',
+                        value: settings.stars,
+                        min: STARS_MIN,
+                        max: STARS_MAX,
+                        onChange: stars => store.set({ ...settings, stars }),
+                      })
+                    : null,
+                  settings.mode === 'prefix'
+                    ? h(MaskStepper, {
+                        label: '保留前缀',
+                        value: settings.keep,
+                        min: KEEP_MIN,
+                        max: KEEP_MAX,
+                        onChange: keep => store.set({ ...settings, keep }),
+                      })
+                    : null,
+                  sample === ''
+                    ? null
+                    : h(
+                        'div',
+                        { className: 'dsp-preview' },
+                        h('span', { className: 'dsp-preview-label' }, '预览'),
+                        h(
+                          'code',
+                          { className: 'dsp-preview-text' },
+                          settings.enabled ? maskText(sample, settings) : `${sample}（已关闭）`,
+                        ),
+                      ),
+                  rows.length === 0
+                    ? h('p', { className: 'dsp-empty' }, '还没有工作区。打开或新建一个项目后，这里会列出可选的项目。')
+                    : h(
+                        React.Fragment,
+                        null,
+                        h(
+                          'div',
+                          { className: 'dsp-list-head' },
+                          h('span', null, `项目（${rows.length}）`),
+                          h(
+                            'span',
+                            { className: 'dsp-list-actions' },
+                            h('button', { type: 'button', className: 'dsp-link', onClick: () => setAll(true) }, '全部'),
+                            h('button', { type: 'button', className: 'dsp-link', onClick: () => setAll(false) }, '清空'),
+                          ),
+                        ),
+                        h(
+                          'ul',
+                          { className: 'dsp-list' },
+                          rows.map(row =>
+                            h(
+                              'li',
+                              { key: row.workspaceId, className: 'dsp-item' },
+                              h(
+                                'label',
+                                { className: 'dsp-item-label' },
+                                h('input', {
+                                  type: 'checkbox',
+                                  checked: isSelected(row.workspaceId),
+                                  onChange: () => toggleProject(row.workspaceId),
+                                }),
+                                h(
+                                  'span',
+                                  { className: 'dsp-item-text' },
+                                  h('span', { className: 'dsp-item-title' }, row.title || pathBasename(row.path)),
+                                  h('span', { className: 'dsp-item-path' }, row.path),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                ),
+                h('div', { className: 'dsp-foot' }, '只影响界面显示与截图，不改动工作区名称；关掉「开启遮挡」立即恢复原文。'),
+              )
+            : null,
+        ),
+      )
+    }
+
+    // ------------------------------------------------------------------ 挂载
+
+    return {
+      inject: ['slots'],
+      apply(ctx) {
+        const store = createSettingsStore()
+        const feed = createWorkspaceFeed()
+        const masker = createMasker({ store, readRows: () => feed.getSnapshot().items })
+
+        // 设置变化或工作区列表变化时重算一次；列表首次就绪也会走到这里。
+        ctx.effect(() => store.subscribe(() => masker.refresh()), 'dsh-privacy: settings')
+        ctx.effect(() => feed.subscribe(() => masker.refresh()), 'dsh-privacy: workspaces')
+        ctx.effect(() => {
+          masker.start()
+          return () => masker.stop()
+        }, 'dsh-privacy: mask')
+
+        const bindWorkspaces = scope => {
+          const service = scope.get('workspaces') ?? scope.workspaces
+          const list = service?.list
+          if (list === undefined) return
+          scope.effect(() => feed.bind(list), 'dsh-privacy: workspace list')
+        }
+        if (typeof ctx.inject === 'function') ctx.inject(['workspaces'], bindWorkspaces)
+        else bindWorkspaces(ctx)
+
+        ctx.slots.inject('sidebar.footer.action', () =>
+          ctx.slots.register(
+            {
+              name: 'sidebar.footer.action',
+              id: 'dsh-privacy-action',
+              order: 90,
+              label: '项目名遮挡',
+              inject: () => ({ store, feed }),
+            },
+            PrivacyFooterAction,
+          ),
+        )
+      },
+    }
+  },
+})

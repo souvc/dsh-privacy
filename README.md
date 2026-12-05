@@ -1,0 +1,117 @@
+# dsh-privacy
+
+> DeepSeek Harness（DSH）的「项目名遮挡」插件：截图前把侧栏里的工作区项目名、路径显示成 `*`。
+> 只改屏幕上的显示，不动任何真实数据；关掉开关立刻逐字恢复。
+
+## 为什么做这个
+
+经常给 DSH 截图分享，侧栏的项目名容易带出客户名、仓库名或还没公开的选题。这个插件只做一件很浅的事：把**页面上已经渲染出来的文字**换成星号。
+
+它不加密、不改工作区注册表、不影响模型和会话，也不接管内置组件——截图够用，随手可关。适合「截图时不想露出项目名」这种场景，不适合当作真正的隐私保护方案。
+
+## 功能
+
+- **三种遮挡方式**，面板里随时切换：
+
+  | 方式 | 示例（项目名 `alpha-secret`） | 适合 |
+  | --- | --- | --- |
+  | 跟随长度 | `************` | 星号数和原名等长，版面宽度不变，最不突兀 |
+  | 固定长度 | `******` | 统一长度；星号数量 3–24 可调 |
+  | 保留前缀 | `alpha*******` | 保留前 1–12 个字符，能看出 `dsh-`、`open-` 这类前缀 |
+
+- **选择范围**：遮挡全部项目，或只遮挡勾选的几个；面板里显示真名，方便挑。
+- **实时预览**：面板底部按当前方式给出示例效果，不用来回切截图验证。
+- **设置持久化**：cookie + localStorage 双写。桌面端每次启动端口会变，只靠 localStorage 可能被重置，cookie 按主机名保留更稳；兜底默认「全部遮挡」，重置了也不会漏。
+- **零侵入**：只替换文本节点，跳过输入框、`contenteditable`、脚本样式和插件自己的面板；卸载插件或关掉总开关时按记录逐字还原。
+- **跟侧栏一起适配**：宽侧栏显示「图标 + 文字 + 计数」，窄侧栏（56px 栏）收成圆形图标。
+
+## 安装
+
+插件没有构建步骤、没有运行时依赖：`client.js` 是手写的浏览器半片，`index.js` 是空的宿主半片。
+
+### 方式一：克隆仓库后从本地目录安装（推荐）
+
+```powershell
+git clone https://github.com/souvc/dsh-privacy.git
+# 在 DSH 里让 Agent 执行：
+plugin_manager install_bundle target="<克隆下来的绝对路径>"
+```
+
+安装完成后刷新页面（`Ctrl+R`）即可在侧栏底部看到入口。
+
+### 方式二：已经在本地的目录
+
+```powershell
+plugin_manager install_bundle target="D:/work/dsh-privacy"
+```
+
+> 想手工验证的话，也可以先 `npm install && npm test` 跑一遍用例，再安装。
+
+## 使用
+
+1. 侧栏底部、设置按钮上方，点「项目名遮挡」。
+2. 顶部「开启遮挡」是总开关；下面是遮挡方式和对应数量。
+3. 在项目列表里勾选要遮挡的项目，「全部 / 清空」可以一键切换。
+4. 截图；拍完把总开关关掉，页面立刻恢复原文。
+
+> 输入框（例如重命名对话框）里的文字不参与遮挡，这是有意的：避免影响编辑。插件面板本身也显示真名，方便你挑选。
+
+## 设置项
+
+设置以 JSON 存在 cookie `dsh_privacy` 与 localStorage `dsh-privacy:settings:v1` 中，清掉这两处即回到默认值。
+
+| 字段 | 默认值 | 说明 |
+| --- | --- | --- |
+| `enabled` | `true` | 总开关 |
+| `mode` | `fixed` | `auto` 跟随长度 / `fixed` 固定长度 / `prefix` 保留前缀 |
+| `stars` | `6` | `fixed` 模式的星号数量（3–24） |
+| `keep` | `4` | `prefix` 模式保留的前缀字符数（1–12） |
+| `all` | `true` | 是否覆盖全部项目 |
+| `ids` | `[]` | `all` 为 `false` 时，被遮挡项目的 `workspaceId` 列表 |
+
+## 边界与已知限制
+
+- 这是**显示层遮挡**，不是安全功能：工作区数据、会话日志、注册表都没有变；打开开发者工具仍能看到真名。需要真正的隐私保护时请用系统级方案。
+- 遮挡是全局文本替换：正文、会话标题里出现的项目名或路径同样会变成星号。这是有意的——截图里任何位置都不该露真名。
+- 名字短于 3 个字符的工作区不参与遮挡（会大量误伤无关文字）。
+- 路径同时按 `\` 和 `/` 两种写法匹配，Windows 与 POSIX 都能覆盖。
+- 只处理已经渲染进 DOM 的文字；新出现的节点由 `MutationObserver` 在下一帧补遮。
+
+## 开发
+
+```
+dsh-privacy/
+├── index.js            # 宿主半片：空实现（cordis 要求有 apply）
+├── client.js           # 浏览器半片：设置存储 + 遮挡引擎 + 侧栏面板，无构建步骤
+├── cordis.patch.yml    # bundle 插入行
+├── icon.svg            # 插件图标
+├── test/
+│   ├── helpers.mjs     # jsdom 环境 + 最小可用的 cordis 上下文
+│   ├── mask.test.mjs   # 遮挡引擎用例
+│   └── ui.test.mjs     # 侧栏按钮与面板用例
+└── package.json
+```
+
+```powershell
+npm install     # 仅测试用：jsdom / react / react-dom
+npm test        # node --test，当前 15 个用例
+```
+
+改完 `client.js` 后刷新页面即可生效（没有运行 `pnpm run dev:web` 时不会热更新）。
+
+## 卸载
+
+```powershell
+plugin_manager remove_bundle target="dsh-privacy"
+```
+
+浏览器里残留的设置可以手动清掉：
+
+```js
+document.cookie = 'dsh_privacy=; max-age=0; path=/'
+localStorage.removeItem('dsh-privacy:settings:v1')
+```
+
+## License
+
+MIT © [souvc](https://github.com/souvc)

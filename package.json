@@ -1,0 +1,55 @@
+{
+  "name": "dsh-privacy",
+  "version": "0.1.0",
+  "description": "项目名遮挡：把工作区项目名在界面里显示成 *，方便截图；只改显示，不动真实数据。",
+  "author": "souvc <291117974@qq.com>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/souvc/dsh-privacy.git"
+  },
+  "homepage": "https://github.com/souvc/dsh-privacy",
+  "bugs": {
+    "url": "https://github.com/souvc/dsh-privacy/issues"
+  },
+  "type": "module",
+  "icon": "icon.svg",
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "icon.svg",
+    "README.md"
+  ],
+  "scripts": {
+    "test": "node --test \"test/*.test.mjs\""
+  },
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "plugin",
+    "privacy",
+    "screenshot",
+    "mask"
+  ],
+  "license": "MIT",
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true
+    }
+  },
+  "devDependencies": {
+    "jsdom": "^31.0.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  }
+}
